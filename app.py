@@ -1,0 +1,423 @@
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Form, Depends
+from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+from PIL import Image
+import io
+import torch
+import torch.nn as nn
+from torchvision import models as torchvision_models, transforms
+import os
+from datetime import datetime
+import json
+from typing import Optional
+from sqlalchemy.orm import Session
+from sqlalchemy import select, desc
+
+# Import Database & Models
+from database import get_db, engine
+from models import User, Case, Image as DbImage, InferenceResult, Datos, users_role_enum
+
+import models # Import all models to ensure they are registered
+
+app = FastAPI()
+
+# =========================
+# CORS
+# =========================
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# =========================
+# STATIC FILES & TEMPLATES
+# =========================
+app.mount("/static", StaticFiles(directory="static"), name="static")
+templates = Jinja2Templates(directory="templates")
+
+# =========================
+# CONFIGURATION
+# =========================
+UPLOAD_DIR = "uploads"
+if not os.path.exists(UPLOAD_DIR):
+    os.makedirs(UPLOAD_DIR)
+
+# Mount uploads dir to serve images
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+
+# =========================
+# PYDANTIC MODELS (Request Bodies)
+# =========================
+# Note: These are for Input Validation
+class UserProfileSchema(BaseModel):
+    # Matches the fields sent by script.js (Datos model)
+    # script.js: profileData = { edad, antecedentes, profesion, cp }
+    # But wait, script.js might be sending fields matching the IDs in HTML?
+    # perfil-del-usuario.html: inputs with names 'edad', 'antecedentes', 'profesion', 'cp'.
+    # script.js line 270: body: JSON.stringify(profileData)
+    # So the JSON keys are 'edad', 'antecedentes', 'profesion', 'cp'.
+    edad: Optional[int] = None
+    antecedentes: Optional[str] = None # "si" or "no" in HTML/JS
+    profesion: Optional[str] = None
+    cp: Optional[str] = None
+    # Support for name/surnames if they were to be added back
+    name: Optional[str] = None 
+   
+class UpdateWeightSchema(BaseModel):
+    weight: float
+
+# =========================
+# DATABASE INIT (Ensuring user 1 exists)
+# =========================
+def get_current_user(db: Session = Depends(get_db)) -> User:
+    # Simulating a logged-in user with ID 1
+    user = db.get(User, 1)
+    if not user:
+        # Create default user if not exists
+        user = User(
+            id=1,
+            email="default@user.com",
+            password_hash="hashed_default",
+            role="user",
+            is_active=True,
+            created_at=datetime.utcnow()
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    return user
+
+# =========================
+# CLINICAL ENGINE (FROM web -BACK)
+# =========================
+label_map = {
+    0: {"name": "Nevus", "type": "Benigno"},
+    1: {"name": "Melanoma", "type": "Maligno"},
+    2: {"name": "Carcinoma basocelular", "type": "Maligno"},
+    3: {"name": "Queratosis benigna", "type": "Benigno"},
+    4: {"name": "Queratosis actínica", "type": "Maligno"},
+    5: {"name": "Carcinoma escamoso", "type": "Maligno"},
+    6: {"name": "Dermatofibroma", "type": "Benigno"},
+    7: {"name": "Vascular", "type": "Benigno"}
+}
+
+class ClinicalEngine:
+    def __init__(self):
+        self.HIGH_RISK_THRESHOLD = 0.20
+        self.MODERATE_RISK_THRESHOLD = 0.10
+        self.ASYMMETRY_THRESHOLD = 0.25 
+
+    def calculate_asymmetry(self, image_tensor):
+        img = image_tensor.squeeze(0)
+        flip_h = torch.flip(img, [2])
+        diff_h = torch.mean(torch.abs(img - flip_h)).item()
+        flip_v = torch.flip(img, [1])
+        diff_v = torch.mean(torch.abs(img - flip_v)).item()
+        return max(diff_h, diff_v)
+
+    def evaluate(self, predictions_dict, clinical_data, image_tensor):
+        max_malignant_prob = 0.0
+        for name, info in label_map.items():
+            full_name = info["name"]
+            key = f"{full_name} ({info['type']})"
+            if info['type'] == 'Maligno' and key in predictions_dict:
+                prob = predictions_dict[key]
+                if prob > max_malignant_prob:
+                    max_malignant_prob = prob
+
+        visual_risk_score = max_malignant_prob / 100.0
+        asymmetry_score = self.calculate_asymmetry(image_tensor)
+        is_asymmetric = asymmetry_score > self.ASYMMETRY_THRESHOLD
+
+        clinical_boost = 0.0
+        age = clinical_data.get('age')
+        # Handle 'edad' from form (might be int or str)
+        if age:
+             try:
+                 if int(age) > 50: clinical_boost += 0.10
+             except: pass
+             
+        if clinical_data.get('history_melanoma'): clinical_boost += 0.20
+        if clinical_data.get('recent_changes'): clinical_boost += 0.15
+        
+        final_risk_score = visual_risk_score
+        
+        result = {
+            "score": final_risk_score,
+            "classification": "Benigno (Bajo Riesgo)",
+            "type": "Benigno", 
+            "flags": [],
+            "action": "Seguimiento rutinario.",
+            "risk_level": "low",
+            "details": {
+                "visual_score": float(visual_risk_score),
+                "clinical_boost": float(clinical_boost),
+                "asymmetry_score": float(asymmetry_score)
+            }
+        }
+
+        if visual_risk_score > self.HIGH_RISK_THRESHOLD:
+            result["classification"] = "Alto Riesgo"
+            result["type"] = "Sospechoso"
+            result["action"] = "Derivación a Dermatología"
+            result["risk_level"] = "high"
+            result["flags"].append("Probabilidad de Malignidad > 20%")
+        elif visual_risk_score > self.MODERATE_RISK_THRESHOLD:
+            result["classification"] = "Riesgo Moderado"
+            result["type"] = "Seguimiento"
+            result["action"] = "Consultar especialista"
+            result["risk_level"] = "moderate"
+            result["flags"].append("Probabilidad de Malignidad > 10%")
+
+        if result["risk_level"] != "low":
+            if is_asymmetric: result["flags"].append("Asimetría detectada")
+            if clinical_boost > 0: result["flags"].append("Factores clínicos presentes")
+
+        result["is_high_risk"] = (result["risk_level"] == "high")
+        return result
+
+clinical_engine = ClinicalEngine()
+
+# =========================
+# ML SETUP
+# =========================
+try:
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = torchvision_models.resnet18(weights=None)
+    num_ftrs = model.fc.in_features
+    model.fc = nn.Linear(num_ftrs, 8)
+    # Load model from current directory
+    model.load_state_dict(torch.load("model/bcn20000_model_8classes.pth", map_location=device))
+    model = model.to(device)
+    model.eval()
+    print("Modelo PyTorch cargado correctamente.")
+except Exception as e:
+    print(f"Error al cargar el modelo PyTorch: {str(e)}")
+    try:
+         # Try loading from root if not in model/
+         model.load_state_dict(torch.load("bcn20000_model_8classes.pth", map_location=device))
+         model = model.to(device)
+         model.eval()
+         print("Modelo PyTorch cargado correctamente (desde root).")
+    except:
+        model = None
+        print("Fallo total carga modelo.")
+
+transform = transforms.Compose([
+    transforms.Resize((224, 224)),
+    transforms.ToTensor(),
+    transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+])
+
+# =========================
+# ROUTES
+# =========================
+@app.get("/")
+async def root(request: Request):
+    return templates.TemplateResponse("index.html", {"request": request})
+
+@app.get("/{page}.html")
+async def serve_html(request: Request, page: str):
+    return templates.TemplateResponse(f"{page}.html", {"request": request})
+
+@app.post("/predict")
+async def predict(
+    file: UploadFile = File(...),
+    age: Optional[int] = Form(None),
+    history_melanoma: bool = Form(False),
+    recent_changes: bool = Form(False),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    if model is None:
+        raise HTTPException(status_code=503, detail="Modelo de machine learning no disponible")
+
+    try:
+        contents = await file.read()
+        
+        # Save image to file system
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        safe_name = (file.filename or "image").replace("/", "_").replace("\\", "_")
+        image_filename = f"{current_user.id}_{timestamp}_{safe_name}"
+        image_path = os.path.join(UPLOAD_DIR, image_filename)
+        
+        with open(image_path, "wb") as f:
+            f.write(contents)
+
+        # Preprocess
+        image = Image.open(io.BytesIO(contents)).convert("RGB")
+        image_tensor = transform(image).unsqueeze(0).to(device)
+
+        # Inference
+        with torch.no_grad():
+            outputs = model(image_tensor)
+            probabilities = torch.softmax(outputs, dim=1)
+            probs_np = probabilities[0].cpu().numpy() * 100
+
+        base_probs = {
+            f"{label_map[i]['name']} ({label_map[i]['type']})": float(probs_np[i]) 
+            for i in range(len(label_map))
+        }
+
+        # Clinical Analysis
+        clinical_data = {
+            "age": age,
+            "history_melanoma": history_melanoma,
+            "recent_changes": recent_changes
+        }
+        
+        screening_result = clinical_engine.evaluate(base_probs, clinical_data, image_tensor)
+
+        response = {
+            "prediction": screening_result["classification"],
+            "type": screening_result["type"],
+            "probabilities": base_probs,
+            "screening": {
+                "score": screening_result["score"],
+                "flags": screening_result["flags"],
+                "action": screening_result["action"],
+                "is_high_risk": screening_result["is_high_risk"]
+            }
+        }
+
+        # Save to DB (Case, Image, InferenceResult)
+        new_case = Case(
+            user_id=current_user.id,
+            status="DONE",
+            created_at=datetime.utcnow()
+        )
+        db.add(new_case)
+        db.flush() # Get ID
+
+        new_image = DbImage(
+            case_id=new_case.id,
+            url=f"/uploads/{image_filename}", # DB stores relative URL
+            provider="local"
+        )
+        db.add(new_image)
+        
+        new_inference = InferenceResult(
+            case_id=new_case.id,
+            model_version="resnet18_v1",
+            result_json=response
+        )
+        db.add(new_inference)
+        
+        db.commit()
+
+        return JSONResponse(content=response, status_code=200)
+
+    except Exception as e:
+        print(f"Error en /predict: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error al procesar la imagen: {str(e)}")
+
+
+@app.get("/predictions")
+async def get_predictions(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Retrieve cases with their images and inference results
+    stmt = (
+        select(Case)
+        .where(Case.user_id == current_user.id)
+        .order_by(desc(Case.created_at))
+    )
+    result = db.execute(stmt)
+    cases = result.scalars().all()
+    
+    output = []
+    for case in cases:
+        # Assuming one image and one result per case for now
+        image = case.images[0] if case.images else None
+        inf = case.inference_results[0] if case.inference_results else None
+        
+        if image and inf:
+            res_json = inf.result_json
+            output.append({
+                "image_path": image.url,
+                "prediction": res_json.get("prediction", "Unknown"),
+                "type": res_json.get("type", "Unknown"),
+                "probabilities": res_json.get("probabilities", {}),
+                "created_at": case.created_at.isoformat(),
+                "user_name": str(current_user.email) # Or profile name if joined
+            })
+            
+    return output
+
+
+@app.get("/profile")
+async def get_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Check for existing profile (Datos)
+    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
+    
+    if not datos:
+        return {}
+    
+    return {
+        "edad": datos.edad,
+        "antecedentes": "si" if datos.antecedentes else "no",
+        "profesion": datos.profesion,
+        "cp": datos.codigo_postal,
+        "weight": datos.peso, # Added support
+        "name": "" # Not in Datos
+    }
+
+@app.post("/profile")
+async def update_profile(
+    profile: UserProfileSchema,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
+    
+    is_antecedentes = True if profile.antecedentes and profile.antecedentes.lower() == "si" else False
+
+    if not datos:
+        datos = Datos(
+            user_id=current_user.id,
+            edad=profile.edad,
+            antecedentes=is_antecedentes,
+            profesion=profile.profesion,
+            codigo_postal=profile.cp
+        )
+        db.add(datos)
+    else:
+        datos.edad = profile.edad
+        datos.antecedentes = is_antecedentes
+        datos.profesion = profile.profesion
+        datos.codigo_postal = profile.cp
+    
+    db.commit()
+    return {"message": "Perfil actualizado con éxito"}
+
+@app.patch("/profile/weight")
+async def update_weight(
+    weight_data: UpdateWeightSchema,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
+    
+    if not datos:
+        # Create profile if not exists
+        datos = Datos(user_id=current_user.id, peso=weight_data.weight)
+        db.add(datos)
+    else:
+        datos.peso = weight_data.weight
+        
+    db.commit()
+    return {"message": "Peso actualizado con éxito"}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8000)

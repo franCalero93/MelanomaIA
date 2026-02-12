@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-multipart
+Pillow
+torch
+torchvision
+numpy
+jinja2
+python-jose[cryptography]
+passlib[bcrypt]
+psycopg2-binary
+sqlalchemy
+alembic

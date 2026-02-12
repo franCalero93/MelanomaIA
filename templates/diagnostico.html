@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnóstico del Lunar</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+    <div class="container">
+        <nav class="nav-menu">
+            <a href="diagnostico.html">Diagnóstico del Lunar</a>
+            <a href="historial.html">Historial de Diagnósticos</a>
+            <button id="logoutBtn" class="btn btn-danger">Cerrar Sesión</button>
+        </nav>
+
+        <h1>Diagnóstico del Lunar</h1>
+        <div id="uploadArea">
+            <p>Arrastra y suelta una imagen aquí o</p>
+            <button type="button" class="btn btn-primary browse-btn">Buscar Imagen</button>
+            <input type="file" id="imageInput" accept="image/*" style="display: none;">
+        </div>
+        <div id="preview"></div>
+        <button id="predictBtn" class="btn btn-primary">Predecir</button>
+        <div id="result"></div>
+    </div>
+
+    <footer class="footer">
+        <img src="/static/MEDAC_imagotipo_cuadr_blanco_RGB.png" alt="Logo MEDAC" class="footer-logo">
+        <div class="footer-content">
+            <p>&copy; 2026 Proyecto Melanoma | <a href="#">Aviso Legal</a> | <a href="#">Privacidad</a></p>
+            <p class="version">Versión 1.0.2</p>
+        </div>
+    </footer>
+
+    <script src="/static/script.js"></script>
+
+</body>
+
+</html>
