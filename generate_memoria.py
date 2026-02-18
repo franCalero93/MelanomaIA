@@ -82,7 +82,7 @@ def generate_pdf():
     
     pdf.subsection_title("Equipo de Backend e Inteligencia Artificial (6 personas)")
     pdf.chapter_body("Este equipo ha sido el responsable del núcleo lógico y computacional del sistema. Sus responsabilidades incluyeron:")
-    pdf.chapter_body("Miembros del equipo: rms0029@alu.medac.es, pcg0036@alu.medac.es, sgg0041@alu.medac.es, cgl0032@alu.medac.es, hct0001@alu.medac.es, csg0032@alu.medac.es")
+    pdf.chapter_body("Miembros del equipo: Rubén Mescua Sanz (rms0029@alu.medac.es), Patricia Cordero Gil (pcg0036@alu.medac.es), Sergio García González (sgg0041@alu.medac.es), Cristina Sánchez Granados (csg0032@alu.medac.es), Héctor Crespo Tinoco (hct0001@alu.medac.es), Cristian Gomez Leal (cgl0032@alu.medac.es)")
     pdf.bullet_point("Diseño y entrenamiento de la Red Neuronal Convolucional (CNN).")
     pdf.bullet_point("Implementación de la API RESTful con FastAPI.")
     pdf.bullet_point("Modelado y gestión de la base de datos relacional.")
@@ -91,7 +91,7 @@ def generate_pdf():
 
     pdf.subsection_title("Equipo de Frontend y Experiencia de Usuario (3 personas)")
     pdf.chapter_body("Encargados de traducir la complejidad del sistema en una interfaz amigable y accesible. Sus tareas principales fueron:")
-    pdf.chapter_body("Miembros del equipo: cgs0040@alu.medac.es, cvb0004@alu.medac.es, pcc0021@alu.medac.es")
+    pdf.chapter_body("Miembros del equipo: Cristian Garcia Soler (cgs0040@alu.medac.es), Cindy Sulema Villafuerte Burgos (cvb0004@alu.medac.es), Pedro José Castillo de la Chica (pcc0021@alu.medac.es)")
     pdf.bullet_point("Diseño de interfaces (UI) intuitivas y responsivas.")
     pdf.bullet_point("Implementación de flujos de usuario (Login -> Dashboard -> Resultados).")
     pdf.bullet_point("Integración asíncrona con el Backend mediante JavaScript.")
