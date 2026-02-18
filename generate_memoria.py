@@ -57,7 +57,7 @@ def generate_pdf():
     pdf.ln(10)
     pdf.cell(0, 10, 'Equipo de Desarrollo Melanoma IA', 0, 1, 'C')
     pdf.set_font('Arial', '', 9)
-    pdf.multi_cell(0, 5, 'Frontend: Cristian Garcia Soler (cgs0040@alu.medac.es), Cindy Sulema Villafuerte Burgos (cvb0004@alu.medac.es), Pedro José Castillo de la Chica (pcc0021@alu.medac.es)\nBackend: Rubén Mescua Sanz (rms0029@alu.medac.es), Patricia Cordero Gil (pcg0036@alu.medac.es), Sergio García González (sgg0041@alu.medac.es), Cristina Sánchez Granados (csg0032@alu.medac.es), Héctor Crespo Tinoco (hct0001@alu.medac.es)', 0, 'C')
+    pdf.multi_cell(0, 5, 'Frontend: Cristian Garcia Soler (cgs0040@alu.medac.es), Cindy Sulema Villafuerte Burgos (cvb0004@alu.medac.es), Pedro José Castillo de la Chica (pcc0021@alu.medac.es)\nBackend: Rubén Mescua Sanz (rms0029@alu.medac.es), Patricia Cordero Gil (pcg0036@alu.medac.es), Sergio García González (sgg0041@alu.medac.es), Cristina Sánchez Granados (csg0032@alu.medac.es), Héctor Crespo Tinoco (hct0001@alu.medac.es), Cristian Gomez Leal (cgl0032@alu.medac.es)', 0, 'C')
     pdf.ln(10)
     pdf.set_font('Arial', 'I', 10)
     pdf.multi_cell(0, 5, "Este documento detalla el proceso de diseño, desarrollo e implementación de una solución tecnológica para el apoyo al diagnóstico dermatológico.", 0, 'C')
