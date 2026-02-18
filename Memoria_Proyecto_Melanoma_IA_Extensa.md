@@ -4,8 +4,8 @@
 
 **Fecha de Emisión:** 16 de Febrero de 2026  
 **Equipo de Desarrollo: Melanoma IA Team** 
-*   **Frontend**: cgs0040@alu.medac.es, cvb0004@alu.medac.es, pcc0021@alu.medac.es
-*   **Backend**: rms0029@alu.medac.es, pcg0036@alu.medac.es, sgg0041@alu.medac.es, cgl0032@alu.medac.es, hct0001@alu.medac.es, csg0032@alu.medac.es
+*   **Frontend**: Cristian Garcia Soler (cgs0040@alu.medac.es), Cindy Sulema Villafuerte Burgos (cvb0004@alu.medac.es), Pedro José Castillo de la Chica (pcc0021@alu.medac.es)
+*   **Backend**: Rubén Mescua Sanz (rms0029@alu.medac.es), Patricia Cordero Gil (pcg0036@alu.medac.es), Sergio García González (sgg0041@alu.medac.es), Cristina Sánchez Granados (csg0032@alu.medac.es), Héctor Crespo Tinoco (hct0001@alu.medac.es), Cristian Gomez Leal (cgl0032@alu.medac.es)
 
 ---
 
