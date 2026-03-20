@@ -1,6 +1,9 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
+from dotenv import load_dotenv
 import os
+
+load_dotenv()
 
 # CREDENTIALS - YOU MAY NEED TO CHANGE THESE OR USE ENVIRONMENT VARIABLES
 DB_USER = os.getenv("DB_USER", "postgres")
