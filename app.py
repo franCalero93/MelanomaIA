@@ -1,5 +1,5 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Form, Depends
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -15,6 +15,8 @@ import json
 from typing import Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc
+
+from generate_report import generate_report
 
 # Import Database & Models
 from database import get_db, engine
@@ -310,6 +312,8 @@ async def predict(
         db.add(new_inference)
         
         db.commit()
+        
+        response["case_id"] = new_case.id
 
         return JSONResponse(content=response, status_code=200)
 
@@ -341,15 +345,91 @@ async def get_predictions(
         if image and inf:
             res_json = inf.result_json
             output.append({
+                "case_id": case.id,
                 "image_path": image.url,
                 "prediction": res_json.get("prediction", "Unknown"),
                 "type": res_json.get("type", "Unknown"),
                 "probabilities": res_json.get("probabilities", {}),
                 "created_at": case.created_at.isoformat(),
-                "user_name": str(current_user.email) # Or profile name if joined
+                "user_name": str(current_user.email),
+                "screening": res_json.get("screening", {})
             })
             
     return output
+
+
+@app.get("/reports/{case_id}/pdf")
+async def download_report(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    stmt = select(Case).where(Case.id == case_id, Case.user_id == current_user.id)
+    case = db.scalar(stmt)
+    
+    if not case:
+        raise HTTPException(status_code=404, detail="Caso no encontrado")
+    
+    image = case.images[0] if case.images else None
+    inference = case.inference_results[0] if case.inference_results else None
+    
+    if not image or not inference:
+        raise HTTPException(status_code=404, detail="Datos del caso no disponibles")
+    
+    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
+    
+    res_json = inference.result_json
+    screening = res_json.get("screening", {})
+    
+    clinical_factors = {
+        "age_over_50": datos.edad > 50 if datos and datos.edad else False,
+        "family_history": datos.antecedentes if datos and datos.antecedentes is not None else False,
+        "recent_changes": False,
+        "clinical_boost": screening.get("score", 0) - max(
+            [p / 100 for p in res_json.get("probabilities", {}).values() if isinstance(p, (int, float))] or [0]
+        )
+    }
+    
+    details = screening.get("details", {}) if isinstance(screening.get("details"), dict) else {}
+    
+    report_data = {
+        "case_id": case.id,
+        "user_email": current_user.email,
+        "edad": datos.edad if datos else None,
+        "profesion": datos.profesion if datos else None,
+        "codigo_postal": datos.codigo_postal if datos else None,
+        "peso": datos.peso if datos else None,
+        "altura": datos.altura if datos else None,
+        "antecedentes": datos.antecedentes if datos else None,
+        "analysis_date": case.created_at.strftime("%d/%m/%Y %H:%M"),
+        "clinical_factors": clinical_factors,
+        "prediction": res_json.get("prediction", "Unknown"),
+        "lesion_type": res_json.get("type", "Unknown"),
+        "risk_score": screening.get("score", 0),
+        "asymmetry_score": details.get("asymmetry_score", 0),
+        "recommended_action": screening.get("action", "N/A"),
+        "flags": screening.get("flags", []),
+        "probabilities": res_json.get("probabilities", {}),
+        "image_path": image.url
+    }
+    
+    pdf_bytes = generate_report(report_data)
+    
+    reports_dir = "reports"
+    if not os.path.exists(reports_dir):
+        os.makedirs(reports_dir)
+    
+    filename = f"report_{case_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+    filepath = os.path.join(reports_dir, filename)
+    
+    with open(filepath, "wb") as f:
+        f.write(pdf_bytes)
+    
+    return FileResponse(
+        filepath,
+        media_type="application/pdf",
+        filename=f"Informe_Melanoma_{case_id}.pdf"
+    )
 
 
 @app.get("/profile")

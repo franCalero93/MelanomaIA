@@ -79,6 +79,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 const data = await response.json();
+                lastPredictedCaseId = data.case_id;
+                
                 // Análisis de riesgo: Si es Maligno O si tiene >20% de probabilidad de algún tipo Maligno
                 let isHighRisk = false;
                 if (data.type === 'Maligno') {
@@ -149,6 +151,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!response.ok) throw new Error('Error al cargar el historial');
 
             const predictions = await response.json();
+            
+            if (!predictions || predictions.length === 0) {
+                historyList.innerHTML = '<p style="text-align:center; color:#666; padding:20px;">No hay diagnósticos guardados. Realiza tu primer diagnóstico.</p>';
+                return;
+            }
+            
             historyList.innerHTML = predictions.map(pred => {
                 let isHighRisk = false;
                 if (pred.type === 'Maligno') {
@@ -350,6 +358,32 @@ document.addEventListener('DOMContentLoaded', () => {
             window.location.href = 'index.html';
         });
     }
+
+    // --- Report Download ---
+    let lastPredictedCaseId = null;
+
+    async function downloadReport(caseId) {
+        try {
+            const response = await fetch(`${API_URL}/reports/${caseId}/pdf`);
+            if (!response.ok) {
+                throw new Error('Error al generar el informe');
+            }
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Informe_Melanoma_${caseId}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error('Error al descargar el informe:', error);
+            alert('Error al descargar el informe. Por favor, inténtelo de nuevo.');
+        }
+    }
+
+    window.downloadReport = downloadReport;
 
     // --- Onboarding Flow ---
 

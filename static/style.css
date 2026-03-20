@@ -284,6 +284,20 @@ section {
     border-radius: 5px;
 }
 
+.prediction-item button,
+.prediction-item .btn {
+    margin-top: 15px;
+    padding: 12px 24px;
+    font-size: 14px;
+}
+
+#historyList p {
+    padding: 40px 20px;
+    background: #f5f5f5;
+    border-radius: 8px;
+    font-size: 16px;
+}
+
 /* Títulos de las secciones */
 h1,
 h2 {
