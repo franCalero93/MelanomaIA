@@ -120,6 +120,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 }).join('')}
                     </ul>
                 `;
+                
+                const reportButton = document.getElementById('reportButton');
+                if (reportButton) {
+                    reportButton.style.display = 'block';
+                    reportButton.innerHTML = `
+                        <button class="btn btn-primary" onclick="downloadReport(${lastPredictedCaseId})" style="width: 100%;">
+                            Descargar Informe PDF
+                        </button>
+                    `;
+                }
             } catch (error) {
                 console.error('Error al realizar la predicción:', error);
                 result.innerHTML = `<p>Error: ${error.message}</p>`;
@@ -171,6 +181,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     return `<li style="${style}">${key}: ${value.toFixed(2)}%</li>`
                 }).join('')}
                     </ul>
+                    <button class="btn btn-primary" onclick="downloadReport(${pred.case_id})" style="margin-top: 10px;">
+                        Descargar Informe PDF
+                    </button>
                 </div>
             `}).join('');
         } catch (error) {
