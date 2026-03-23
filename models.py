@@ -51,15 +51,19 @@ users_role_enum = Enum(
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     email: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+
+    username: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
 
     password_hash: Mapped[str] = mapped_column(String(100), nullable=False)
 
     role: Mapped[str] = mapped_column(users_role_enum, nullable=False, default="user")
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    consent_accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -82,7 +86,7 @@ class User(Base):
 class Case(Base):
     __tablename__ = "cases"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     user_id: Mapped[int] = mapped_column(
         BigInteger,
@@ -111,7 +115,7 @@ class Case(Base):
 class Image(Base):
     __tablename__ = "images"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
         BigInteger,
@@ -141,7 +145,7 @@ class Image(Base):
 class Report(Base):
     __tablename__ = "reports"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
         BigInteger,
@@ -167,7 +171,7 @@ class Report(Base):
 class InferenceResult(Base):
     __tablename__ = "inference_results"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
         BigInteger,

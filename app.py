@@ -61,16 +61,11 @@ ACCESS_TOKEN_EXPIRE_HOURS = 24
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # =========================
+# =========================
 # PYDANTIC MODELS (Request Bodies)
 # =========================
-# Note: These are for Input Validation
 class UserProfileSchema(BaseModel):
-    # Matches the fields sent by script.js (Datos model)
-    # script.js: profileData = { edad, antecedentes, profesion, cp }
-    # But wait, script.js might be sending fields matching the IDs in HTML?
-    # perfil-del-usuario.html: inputs with names 'edad', 'antecedentes', 'profesion', 'cp'.
-    # script.js line 270: body: JSON.stringify(profileData)
-    # So the JSON keys are 'edad', 'antecedentes', 'profesion', 'cp'.
+   
     edad: Optional[int] = None
     antecedentes: Optional[str] = None # "si" or "no" in HTML/JS
     profesion: Optional[str] = None
@@ -84,23 +79,115 @@ class UpdateWeightSchema(BaseModel):
 # =========================
 # DATABASE INIT (Ensuring user 1 exists)
 # =========================
-def get_current_user(db: Session = Depends(get_db)) -> User:
-    # Simulating a logged-in user with ID 1
-    user = db.get(User, 1)
-    if not user:
-        # Create default user if not exists
-        user = User(
-            id=1,
-            email="default@user.com",
-            password_hash="hashed_default",
-            role="user",
-            is_active=True,
-            created_at=datetime.utcnow()
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
+async def get_current_user_from_token(request: Request, db: Session = Depends(get_db)) -> User:
+    auth_header = request.headers.get("Authorization")
+    
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="No autorizado")
+    
+    token = auth_header.replace("Bearer ", "")
+    
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = int(payload.get("sub"))
+        user = db.get(User, user_id)
+        
+        if not user or not user.is_active:
+            raise HTTPException(status_code=401, detail="Usuario invalido")
+        
+        return user
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Token invalido")
+
+# =========================
+# AUTH ENDPOINTS
+# =========================
+
+@app.post("/register")
+async def register(
+    email: str = Form(...),
+    username: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    # Verify email is unique
+    existing_user = db.query(User).filter(User.email == email).first()
+    if existing_user:
+        raise HTTPException(status_code=400, detail="El email ya esta registrado")
+    
+    # Create new user with hashed password
+    new_user = User(
+        email=email,
+        username=username,
+        password_hash=get_password_hash(password),
+        role="user",
+        is_active=True,
+        created_at=datetime.utcnow()
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    
+    return {"message": "Usuario creado exitosamente", "user_id": new_user.id}
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+@app.post("/login")
+async def login(request: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(
+        (User.email == request.email) | (func.lower(User.username) == request.email.lower())
+    ).first()
+    
+    if not user or not verify_password(request.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Email o nombre de usuario incorrectos")
+    
+    # Update last login
+    user.last_login = datetime.utcnow()
+    db.commit()
+    
+    # Generate JWT token
+    access_token = create_access_token(data={"sub": str(user.id), "email": user.email})
+    
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user_id": user.id,
+        "email": user.email,
+        "consent_accepted": user.consent_accepted
+    }
+
+@app.post("/consent")
+async def accept_consent(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_token)
+):
+    current_user.consent_accepted = True
+    db.commit()
+    return {"message": "Consentimiento aceptado"}
+
+@app.post("/logout")
+async def logout(
+    cleanup: bool = True,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_token)
+):
+    if cleanup:
+        # Get all image URLs from database
+        images = db.query(DbImage).all()
+        valid_urls = {img.url for img in images}
+        
+        # Delete orphaned files
+        for filename in os.listdir(UPLOAD_DIR):
+            file_path = f"/uploads/{filename}"
+            if file_path not in valid_urls:
+                try:
+                    os.remove(os.path.join(UPLOAD_DIR, filename))
+                except Exception as e:
+                    print(f"Error deleting {filename}: {e}")
+    
+    return {"message": "Sesion cerrada exitosamente"}
 
 # =========================
 # CLINICAL ENGINE (FROM web -BACK)
