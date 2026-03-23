@@ -10,11 +10,13 @@ import torch
 import torch.nn as nn
 from torchvision import models as torchvision_models, transforms
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from typing import Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func
+from jose import JWTError, jwt
+from passlib.context import CryptContext
 
 from generate_report import generate_report
 
@@ -49,6 +51,11 @@ templates = Jinja2Templates(directory="templates")
 UPLOAD_DIR = "uploads"
 if not os.path.exists(UPLOAD_DIR):
     os.makedirs(UPLOAD_DIR)
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_HOURS = 24
 
 # Mount uploads dir to serve images
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
