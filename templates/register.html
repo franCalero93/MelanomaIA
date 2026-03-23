@@ -4,26 +4,57 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Registro</title>
+    <title>Registro - Diagnostico</title>
     <link rel="stylesheet" href="/static/style.css">
 </head>
 
 <body>
-    <div class="container">
-        <div id="authSection">
-            <h1>Registro</h1>
-            <form id="registerForm">
-                <label for="registerEmail">Correo:</label>
-                <input type="email" id="registerEmail" name="email" class="input-base" required>
-                <label for="registerPassword">Contraseña:</label>
-                <input type="password" id="registerPassword" name="password" class="input-base" required>
-                <button type="submit" class="btn btn-primary">Registrarse</button>
-            </form>
-            <p>¿Ya tienes cuenta? <a href="login.html">Inicia sesión aquí</a></p>
+    <div class="login-card">
+        <div class="login-header">
+            Crear Cuenta
         </div>
-    </div>
 
-    <script src="/static/script.js"></script>
+        <div class="login-body">
+            <form id="registerForm">
+                <div>
+                    <label for="email" style="display: block; margin-bottom: 5px; color: #002b45; font-weight: bold;">Email</label>
+                    <input type="email" id="email" name="email" placeholder="email@ejemplo.com" required>
+                </div>
+
+                <div>
+                    <label for="username" style="display: block; margin-bottom: 5px; color: #002b45; font-weight: bold;">Nombre de usuario</label>
+                    <input type="text" id="username" name="username" placeholder="usuario123" required>
+                </div>
+
+                <div>
+                    <label for="password" style="display: block; margin-bottom: 5px; color: #002b45; font-weight: bold;">Contraseña</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+
+                <div>
+                    <label for="confirmPassword" style="display: block; margin-bottom: 5px; color: #002b45; font-weight: bold;">Confirmar Contraseña</label>
+                    <input type="password" id="confirmPassword" name="confirmPassword" required>
+                </div>
+
+                <button type="submit" class="btn-submit">
+                    Registrarse
+                </button>
+
+                <div style="text-align: center; margin-top: 15px;">
+                    <a href="index.html" style="color: #0077b6;">Ya tengo cuenta</a>
+                </div>
+            </form>
+        </div>
+
+        <footer class="footer">
+            <img src="/static/MEDAC_imagotipo_cuadr_blanco_RGB.png" alt="Logo MEDAC" class="footer-logo">
+            <div class="footer-content">
+                <p>&copy; 2026 Proyecto Melanoma | <a href="#">Aviso Legal</a> | <a href="#">Privacidad</a></p>
+            </div>
+        </footer>
+
+        <script src="/static/script.js"></script>
+    </div>
 </body>
 
 </html>
