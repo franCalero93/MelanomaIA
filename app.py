@@ -57,6 +57,18 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_HOURS = 24
 
+def get_password_hash(password: str) -> str:
+    return pwd_context.hash(password)
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def create_access_token(data: dict) -> str:
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
+    to_encode.update({"exp": expire})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
 # Mount uploads dir to serve images
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
@@ -329,7 +341,7 @@ async def predict(
     history_melanoma: bool = Form(False),
     recent_changes: bool = Form(False),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_from_token)
 ):
     if model is None:
         raise HTTPException(status_code=503, detail="Modelo de machine learning no disponible")
@@ -419,7 +431,7 @@ async def predict(
 @app.get("/predictions")
 async def get_predictions(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_from_token)
 ):
     # Retrieve cases with their images and inference results
     stmt = (
@@ -456,7 +468,7 @@ async def get_predictions(
 async def download_report(
     case_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_from_token)
 ):
     stmt = select(Case).where(Case.id == case_id, Case.user_id == current_user.id)
     case = db.scalar(stmt)
@@ -529,7 +541,7 @@ async def download_report(
 @app.get("/profile")
 async def get_profile(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_from_token)
 ):
     # Check for existing profile (Datos)
     datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
@@ -550,7 +562,7 @@ async def get_profile(
 async def update_profile(
     profile: UserProfileSchema,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_from_token)
 ):
     datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
     
@@ -578,7 +590,7 @@ async def update_profile(
 async def update_weight(
     weight_data: UpdateWeightSchema,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_from_token)
 ):
     datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
     
