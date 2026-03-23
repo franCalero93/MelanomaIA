@@ -1,6 +1,71 @@
 
 document.addEventListener('DOMContentLoaded', () => {
-    const API_URL = '';
+    const API_URL = 'http://localhost:8000';
+
+    // --- Auth Functions ---
+    let currentUser = null;
+
+    function requireAuth() {
+        const token = localStorage.getItem('token');
+        if (!token) {
+            window.location.href = 'index.html';
+        }
+    }
+
+    function authHeaders() {
+        const token = localStorage.getItem('token');
+        return token ? { 'Authorization': `Bearer ${token}` } : {};
+    }
+
+    async function register(email, username, password) {
+        try {
+            const formData = new FormData();
+            formData.append("email", email);
+            formData.append("username", username);
+            formData.append("password", password);
+            
+            const response = await fetch(`${API_URL}/register`, {
+                method: "POST",
+                body: formData
+            });
+            
+            if (response.ok) {
+                alert("Registro exitoso. Ahora puedes iniciar sesion.");
+                window.location.href = "index.html";
+            } else {
+                const error = await response.json();
+                alert("Error: " + error.detail);
+            }
+        } catch (error) {
+            alert("Error de conexion");
+        }
+    }
+
+    async function login(email, password) {
+        try {
+            const response = await fetch(`${API_URL}/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, password })
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                localStorage.setItem("token", data.access_token);
+                localStorage.setItem("user_id", data.user_id);
+                
+                if (data.consent_accepted) {
+                    window.location.href = "dashboard.html";
+                } else {
+                    window.location.href = "Consentimiento.html";
+                }
+            } else {
+                alert("Email o contraseña incorrectos");
+            }
+        } catch (error) {
+            alert("Error de conexion");
+        }
+    }
 
     // --- Main Application Logic ---
 
@@ -68,8 +133,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             try {
                 console.log('Enviando solicitud de predicción...');
+                const token = localStorage.getItem('token');
                 const response = await fetch(`${API_URL}/predict`, {
                     method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
                     body: formData
                 });
 
@@ -146,7 +215,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             console.log('Cargando historial...');
-            const response = await fetch(`${API_URL}/predictions`);
+            const token = localStorage.getItem('token');
+            const response = await fetch(`${API_URL}/predictions`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
 
             if (!response.ok) throw new Error('Error al cargar el historial');
 
@@ -205,7 +277,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!profileForm) return;
 
         try {
-            const response = await fetch(`${API_URL}/profile`);
+            const token = localStorage.getItem('token');
+            const response = await fetch(`${API_URL}/profile`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
 
             if (!response.ok) throw new Error('Error al cargar el perfil');
 
@@ -294,9 +369,13 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             try {
+                const token = localStorage.getItem('token');
                 const response = await fetch(`${API_URL}/profile`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
                     body: JSON.stringify(profileData)
                 });
 
@@ -326,9 +405,13 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             try {
+                const token = localStorage.getItem('token');
                 const response = await fetch(`${API_URL}/profile/weight`, {
                     method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
                     body: JSON.stringify({ weight })
                 });
 
@@ -354,7 +437,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
+        logoutBtn.addEventListener('click', async () => {
+            const token = localStorage.getItem('token');
+            if (token) {
+                await fetch(`${API_URL}/logout`, {
+                    method: "POST",
+                    headers: { 
+                        "Authorization": `Bearer ${token}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ cleanup: true })
+                });
+            }
+            localStorage.removeItem('token');
+            localStorage.removeItem('user_id');
             window.location.href = 'index.html';
         });
     }
@@ -364,7 +460,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function downloadReport(caseId) {
         try {
-            const response = await fetch(`${API_URL}/reports/${caseId}/pdf`);
+            const token = localStorage.getItem('token');
+            const response = await fetch(`${API_URL}/reports/${caseId}/pdf`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
             if (!response.ok) {
                 throw new Error('Error al generar el informe');
             }
@@ -387,14 +486,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Onboarding Flow ---
 
-    // Login Form Handler (PASO 1)
+    // Login Form Handler
     const loginForm = document.getElementById('loginForm');
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            // Since we don't have a real backend check for this specific demo/onboarding, 
-            // we'll proceed directly to consentimiento.html
-            window.location.href = 'consentimiento.html';
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            await login(email, password);
+        });
+    }
+
+    // Register Form Handler
+    const registerForm = document.getElementById('registerForm');
+    if (registerForm) {
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const confirmPassword = document.getElementById('confirmPassword').value;
+            
+            if (password !== confirmPassword) {
+                alert("Las contrasenas no coinciden");
+                return;
+            }
+            
+            await register(email, username, password);
         });
     }
 });
