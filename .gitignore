@@ -14,6 +14,8 @@ __pycache__/
 dist/
 build/
 
+
+
 # Virtual environment
 venv/
 .venv/
@@ -60,7 +62,7 @@ reports/
 *.tmp
 .cache/
 test_conexion.py
-__pycache__/app.cpython-311.pyc
-__pycache__/database.cpython-311.pyc
-__pycache__/models.cpython-311.pyc
-/__pycache__
+
+# Scripts de setup (contienen credenciales)
+seed_admin.py
+run_migrations.py
