@@ -201,6 +201,21 @@ async def logout(
     
     return {"message": "Sesion cerrada exitosamente"}
 
+@app.get("/auth/me")
+async def get_me(current_user: User = Depends(get_current_user_from_token)):
+    return {
+        "id": current_user.id,
+        "email": current_user.email,
+        "username": current_user.username,
+        "role": current_user.role,
+        "consent_accepted": current_user.consent_accepted
+    }
+
+@app.post("/auth/refresh")
+async def refresh_token(current_user: User = Depends(get_current_user_from_token)):
+    new_token = create_access_token(data={"sub": str(current_user.id), "email": current_user.email})
+    return {"access_token": new_token, "token_type": "bearer"}
+
 # =========================
 # CLINICAL ENGINE (FROM web -BACK)
 # =========================
