@@ -17,6 +17,53 @@ document.addEventListener('DOMContentLoaded', () => {
         return token ? { 'Authorization': `Bearer ${token}` } : {};
     }
 
+    // Función para hacer peticiones con reintento automático de token
+    async function fetchWithAuth(url, options = {}) {
+        const token = localStorage.getItem('token');
+        
+        // Añadir headers de autorización
+        const headers = {
+            ...options.headers,
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        };
+        
+        // Primera intento
+        let response = await fetch(url, { ...options, headers });
+        
+        // Si el token expiró (401), intentar refresh
+        if (response.status === 401) {
+            console.log('Token expirado, intentando refresh...');
+            
+            // Llamar a /auth/refresh
+            const refreshResponse = await fetch(`${API_URL}/auth/refresh`, {
+                method: 'POST'
+            });
+            
+            if (refreshResponse.ok) {
+                const data = await refreshResponse.json();
+                
+                // Guardar nuevo access_token
+                localStorage.setItem('token', data.access_token);
+                console.log('Token renovado, reintentando petición...');
+                
+                // Reintentar con nuevo token
+                const newHeaders = {
+                    ...options.headers,
+                    'Authorization': `Bearer ${data.access_token}`
+                };
+                
+                response = await fetch(url, { ...options, headers: newHeaders });
+            } else {
+                // Refresh falló, redirigir a login
+                console.log('Refresh falló, redirigiendo a login');
+                localStorage.removeItem('token');
+                window.location.href = 'index.html';
+            }
+        }
+        
+        return response;
+    }
+
     async function register(email, username, password) {
         try {
             const formData = new FormData();
@@ -133,12 +180,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             try {
                 console.log('Enviando solicitud de predicción...');
-                const token = localStorage.getItem('token');
-                const response = await fetch(`${API_URL}/predict`, {
+                const response = await fetchWithAuth(`${API_URL}/predict`, {
                     method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    },
                     body: formData
                 });
 
@@ -220,10 +263,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             console.log('Cargando historial...');
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_URL}/predictions`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const response = await fetchWithAuth(`${API_URL}/predictions`);
 
             if (!response.ok) throw new Error('Error al cargar el historial');
 
@@ -282,10 +322,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!profileForm) return;
 
         try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_URL}/profile`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const response = await fetchWithAuth(`${API_URL}/profile`);
 
             if (!response.ok) throw new Error('Error al cargar el perfil');
 
@@ -374,13 +411,9 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             try {
-                const token = localStorage.getItem('token');
-                const response = await fetch(`${API_URL}/profile`, {
+                const response = await fetchWithAuth(`${API_URL}/profile`, {
                     method: 'POST',
-                    headers: { 
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(profileData)
                 });
 
@@ -410,13 +443,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             try {
-                const token = localStorage.getItem('token');
-                const response = await fetch(`${API_URL}/profile/weight`, {
+                const response = await fetchWithAuth(`${API_URL}/profile/weight`, {
                     method: 'PATCH',
-                    headers: { 
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ weight })
                 });
 
@@ -445,14 +474,15 @@ document.addEventListener('DOMContentLoaded', () => {
         logoutBtn.addEventListener('click', async () => {
             const token = localStorage.getItem('token');
             if (token) {
-                await fetch(`${API_URL}/logout`, {
-                    method: "POST",
-                    headers: { 
-                        "Authorization": `Bearer ${token}`,
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({ cleanup: true })
-                });
+                try {
+                    await fetchWithAuth(`${API_URL}/logout`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ cleanup: true })
+                    });
+                } catch (e) {
+                    // Ignore errors during logout
+                }
             }
             localStorage.removeItem('token');
             localStorage.removeItem('user_id');
@@ -465,10 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function downloadReport(caseId) {
         try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(`${API_URL}/reports/${caseId}/pdf`, {
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
+            const response = await fetchWithAuth(`${API_URL}/reports/${caseId}/pdf`);
             if (!response.ok) {
                 throw new Error('Error al generar el informe');
             }
