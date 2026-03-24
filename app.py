@@ -1,5 +1,5 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Form, Depends
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -55,7 +55,8 @@ if not os.path.exists(UPLOAD_DIR):
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_HOURS = 24
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+REFRESH_TOKEN_EXPIRE_DAYS = 7
 
 def get_password_hash(password: str) -> str:
     return pwd_context.hash(password)
@@ -65,8 +66,14 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
-    to_encode.update({"exp": expire})
+    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire, "type": "access"})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+def create_refresh_token(data: dict) -> str:
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    to_encode.update({"exp": expire, "type": "refresh"})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 # Mount uploads dir to serve images
@@ -147,7 +154,7 @@ class LoginRequest(BaseModel):
     password: str
 
 @app.post("/login")
-async def login(request: LoginRequest, db: Session = Depends(get_db)):
+async def login(request: LoginRequest, response: Response, db: Session = Depends(get_db)):
     user = db.query(User).filter(
         (User.email == request.email) | (func.lower(User.username) == request.email.lower())
     ).first()
@@ -159,8 +166,19 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
     user.last_login = datetime.utcnow()
     db.commit()
     
-    # Generate JWT token
+    # Generate JWT tokens
     access_token = create_access_token(data={"sub": str(user.id), "email": user.email})
+    refresh_token = create_refresh_token(data={"sub": str(user.id), "email": user.email})
+    
+    # Set refresh token in httpOnly cookie
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=False,
+        samesite="lax",
+        max_age=60 * 60 * 24 * REFRESH_TOKEN_EXPIRE_DAYS
+    )
     
     return {
         "access_token": access_token,
@@ -212,9 +230,34 @@ async def get_me(current_user: User = Depends(get_current_user_from_token)):
     }
 
 @app.post("/auth/refresh")
-async def refresh_token(current_user: User = Depends(get_current_user_from_token)):
-    new_token = create_access_token(data={"sub": str(current_user.id), "email": current_user.email})
-    return {"access_token": new_token, "token_type": "bearer"}
+async def refresh_token(request: Request, db: Session = Depends(get_db)):
+    # Get refresh token from cookie
+    refresh_token = request.cookies.get("refresh_token")
+    
+    if not refresh_token:
+        raise HTTPException(status_code=401, detail="No refresh token")
+    
+    try:
+        # Verify refresh token
+        payload = jwt.decode(refresh_token, SECRET_KEY, algorithms=[ALGORITHM])
+        
+        # Verify it's a refresh token
+        if payload.get("type") != "refresh":
+            raise HTTPException(status_code=401, detail="Invalid token type")
+        
+        user_id = int(payload.get("sub"))
+        user = db.get(User, user_id)
+        
+        if not user or not user.is_active:
+            raise HTTPException(status_code=401, detail="Usuario invalido")
+        
+        # Generate new access token
+        new_access_token = create_access_token(data={"sub": str(user.id), "email": user.email})
+        
+        return {"access_token": new_access_token, "token_type": "bearer"}
+        
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Token invalido o expirado")
 
 # =========================
 # CLINICAL ENGINE (FROM web -BACK)
