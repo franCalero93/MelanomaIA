@@ -190,6 +190,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     return `<li style="${style}">${key}: ${value.toFixed(2)}%</li>`;
                 }).join('')}
                     </ul>
+                    
+                    <div class="disclaimer-box" style="background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 5px; margin-top: 15px; font-size: 0.9em;">
+                        <strong>Aviso:</strong> Este resultado es generado por inteligencia artificial y NO constituye un diagnóstico médico definitivo. 
+                        Por favor, consulte con un profesional de la salud.
+                    </div>
                 `;
                 
                 const reportButton = document.getElementById('reportButton');

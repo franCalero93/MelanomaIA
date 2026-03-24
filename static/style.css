@@ -467,6 +467,15 @@ h2 {
     margin-top: 10px !important;
 }
 
+.disclaimer-box {
+    background: #fff3cd;
+    border: 1px solid #ffc107;
+    padding: 15px;
+    border-radius: 5px;
+    margin: 15px 0;
+    font-size: 0.9em;
+}
+
 /* Elimina los puntos pero mantiene el texto centrado */
 ul {
     list-style-type: none !important;
