@@ -585,21 +585,11 @@ async def download_report(
     }
     
     pdf_bytes = generate_report(report_data)
-    
-    reports_dir = "reports"
-    if not os.path.exists(reports_dir):
-        os.makedirs(reports_dir)
-    
-    filename = f"report_{case_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
-    filepath = os.path.join(reports_dir, filename)
-    
-    with open(filepath, "wb") as f:
-        f.write(pdf_bytes)
-    
-    return FileResponse(
-        filepath,
+
+    return Response(
+        content=pdf_bytes,
         media_type="application/pdf",
-        filename=f"Informe_Melanoma_{case_id}.pdf"
+        headers={"Content-Disposition": f"attachment; filename=Informe_Melanoma_{case_id}.pdf"}
     )
 
 
