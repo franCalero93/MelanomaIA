@@ -203,6 +203,9 @@ async def logout(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_from_token)
 ):
+    current_user.last_logout = datetime.utcnow()
+    db.commit()
+    
     if cleanup:
         # Get all image URLs from database
         images = db.query(DbImage).all()
@@ -250,6 +253,10 @@ async def refresh_token(request: Request, db: Session = Depends(get_db)):
         
         if not user or not user.is_active:
             raise HTTPException(status_code=401, detail="Usuario invalido")
+        
+        token_issued_at = datetime.fromtimestamp(payload.get("iat", 0))
+        if user.last_logout and token_issued_at < user.last_logout:
+            raise HTTPException(status_code=401, detail="Sesión cerrada. Inicia sesión nuevamente.")
         
         # Generate new access token
         new_access_token = create_access_token(data={"sub": str(user.id), "email": user.email})

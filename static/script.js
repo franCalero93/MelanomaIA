@@ -101,11 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 localStorage.setItem("token", data.access_token);
                 localStorage.setItem("user_id", data.user_id);
                 
-                if (data.consent_accepted) {
-                    window.location.href = "dashboard.html";
-                } else {
-                    window.location.href = "Consentimiento.html";
-                }
+                window.location.href = "Consentimiento.html";
             } else {
                 alert("Email o contraseña incorrectos");
             }

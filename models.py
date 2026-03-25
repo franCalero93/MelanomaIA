@@ -75,6 +75,10 @@ class User(Base):
         DateTime(timezone=True)
     )
 
+    last_logout: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+
     cases = relationship("Case", back_populates="user")
     datos = relationship("Datos", back_populates="user")
 
