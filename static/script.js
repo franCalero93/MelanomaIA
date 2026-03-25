@@ -65,6 +65,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function register(email, username, password) {
+        const submitBtn = document.getElementById('submitBtn');
+        
+        submitBtn.textContent = "Cargando...";
+        submitBtn.disabled = true;
+        
         try {
             const formData = new FormData();
             formData.append("email", email);
@@ -85,10 +90,18 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (error) {
             alert("Error de conexion");
+        } finally {
+            submitBtn.textContent = "Registrarse";
+            submitBtn.disabled = false;
         }
     }
 
     async function login(email, password) {
+        const submitBtn = document.getElementById('submitBtn');
+        
+        submitBtn.textContent = "Cargando...";
+        submitBtn.disabled = true;
+        
         try {
             const response = await fetch(`${API_URL}/login`, {
                 method: "POST",
@@ -107,6 +120,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (error) {
             alert("Error de conexion");
+        } finally {
+            submitBtn.textContent = "Iniciar Sesion";
+            submitBtn.disabled = false;
         }
     }
 
@@ -516,7 +532,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Login Form Handler
     const loginForm = document.getElementById('loginForm');
-    if (loginForm) {
+    const loginSubmitBtn = document.getElementById('submitBtn');
+    if (loginForm && loginSubmitBtn) {
+        loginForm.addEventListener('input', () => {
+            loginSubmitBtn.disabled = !loginForm.checkValidity();
+        });
+        
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const email = document.getElementById('email').value;
@@ -527,7 +548,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Register Form Handler
     const registerForm = document.getElementById('registerForm');
-    if (registerForm) {
+    const registerSubmitBtn = document.getElementById('submitBtn');
+    if (registerForm && registerSubmitBtn) {
+        registerForm.addEventListener('input', () => {
+            registerSubmitBtn.disabled = !registerForm.checkValidity();
+        });
+        
         registerForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             const email = document.getElementById('email').value;
