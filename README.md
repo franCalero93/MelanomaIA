@@ -1,7 +1,7 @@
 # Melanoma IA Detection
 
 Aplicación para la detección temprana de melanomas basada en modelos de Deep Learning.
-
+cosas
 ## ⚠️ Disclaimer Médico
 
 **IMPORTANTE:** Esta aplicación es una herramienta experimental de apoyo y **NO** sustituye el diagnóstico de un profesional médico.
