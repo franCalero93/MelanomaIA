@@ -565,7 +565,7 @@ async def download_report(
     
     report_data = {
         "case_id": case.id,
-        "user_email": current_user.email,
+        "technician_email": current_user.email,
         "edad": datos.edad if datos else None,
         "profesion": datos.profesion if datos else None,
         "codigo_postal": datos.codigo_postal if datos else None,

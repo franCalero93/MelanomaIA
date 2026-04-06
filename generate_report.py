@@ -53,7 +53,6 @@ def generate_report(report_data: dict) -> bytes:
     pdf.ln(5)
 
     pdf.section_title('2. DATOS DEL PACIENTE')
-    pdf.info_row('Email', report_data.get('user_email', 'N/A'))
     pdf.info_row('Edad', report_data.get('edad', 'No proporcionada'))
     pdf.info_row('Profesion', report_data.get('profesion', 'No proporcionada'))
     pdf.info_row('Codigo Postal', report_data.get('codigo_postal', 'No proporcionado'))
@@ -61,7 +60,11 @@ def generate_report(report_data: dict) -> bytes:
     pdf.info_row('Antecedentes familiares de melanoma', antecedentes)
     pdf.ln(5)
 
-    pdf.section_title('3. DATOS CLINICOS DEL ANALISIS')
+    pdf.section_title('3. DATOS DEL TECNICO')
+    pdf.info_row('Tecnico que realizo el diagnostico', report_data.get('technician_email', 'N/A'))
+    pdf.ln(5)
+
+    pdf.section_title('4. DATOS CLINICOS DEL ANALISIS')
     pdf.info_row('Fecha del Analisis', report_data.get('analysis_date', 'N/A'))
     
     clinical_factors = report_data.get('clinical_factors', {})
@@ -74,7 +77,7 @@ def generate_report(report_data: dict) -> bytes:
     
 
 
-    pdf.section_title('4. RESULTADOS DE LA PREDICCION')
+    pdf.section_title('5. RESULTADOS DE LA PREDICCION')
     risk_level = report_data.get('prediction', '')
     risk_color = (0, 168, 156)
     if 'Alto Riesgo' in risk_level:
@@ -99,7 +102,7 @@ def generate_report(report_data: dict) -> bytes:
     pdf.info_row('Asimetria', asymmetry_status)
     pdf.ln(5)
 
-    pdf.section_title('5. DISTRIBUCION DE PROBABILIDADES')
+    pdf.section_title('6. DISTRIBUCION DE PROBABILIDADES')
     pdf.set_font('Arial', '', 9)
     
     header_color = (200, 200, 200)
@@ -129,7 +132,7 @@ def generate_report(report_data: dict) -> bytes:
     
     pdf.ln(5)
 
-    pdf.section_title('6. RECOMENDACIONES')
+    pdf.section_title('7. RECOMENDACIONES')
     pdf.set_font('Arial', 'B', 11)
     pdf.set_text_color(0, 46, 76)
     action = report_data.get('recommended_action', 'N/A')
@@ -147,7 +150,7 @@ def generate_report(report_data: dict) -> bytes:
             pdf.cell(0, 5, f'- {flag}', 0, 1)
     pdf.ln(5)
 
-    pdf.section_title('7. IMAGEN DE LA LESION')
+    pdf.section_title('8. IMAGEN DE LA LESION')
     image_path = report_data.get('image_path', '')
     if image_path and os.path.exists(image_path.lstrip('/')):
         img_path = image_path.lstrip('/')
@@ -161,7 +164,7 @@ def generate_report(report_data: dict) -> bytes:
         pdf.cell(0, 6, 'Imagen no disponible', 0, 1, 'C')
     pdf.ln(5)
 
-    pdf.section_title('8. DISCLAIMER')
+    pdf.section_title('9. DISCLAIMER')
     pdf.set_font('Arial', 'I', 9)
     disclaimer = (
         "Este informe ha sido generado por un sistema de inteligencia artificial "
