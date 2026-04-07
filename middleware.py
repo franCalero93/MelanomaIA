@@ -59,6 +59,16 @@ class AuthMiddleware(BaseHTTPMiddleware):
         
         if path.endswith(".html"):
             if not validate_token(request):
-                return RedirectResponse(url="/index.html", status_code=302)
+                response = RedirectResponse(url="/index.html", status_code=302)
+                response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+                response.headers["Pragma"] = "no-cache"
+                response.headers["Expires"] = "0"
+                return response
+            
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+            return response
         
         return await call_next(request)
