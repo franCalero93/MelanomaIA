@@ -1,68 +1,61 @@
 
-document.addEventListener('DOMContentLoaded', () => {
-    const API_URL = '';
+const API_URL = '';
 
-    // --- Auth Functions ---
-    let currentUser = null;
+function requireAuth() {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        window.location.href = 'index.html';
+    }
+}
 
-    function requireAuth() {
-        const token = localStorage.getItem('token');
-        if (!token) {
+function authHeaders() {
+    const token = localStorage.getItem('token');
+    return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
+
+async function fetchWithAuth(url, options = {}) {
+    const token = localStorage.getItem('token');
+    
+    const headers = {
+        ...options.headers,
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+    };
+    
+    let response = await fetch(url, { ...options, headers });
+    
+    if (response.status === 401) {
+        console.log('Token expirado, intentando refresh...');
+        
+        const refreshResponse = await fetch(`${API_URL}/auth/refresh`, {
+            method: 'POST'
+        });
+        
+        if (refreshResponse.ok) {
+            const data = await refreshResponse.json();
+            localStorage.setItem('token', data.access_token);
+            console.log('Token renovado, reintentando petición...');
+            
+            const newHeaders = {
+                ...options.headers,
+                'Authorization': `Bearer ${data.access_token}`
+            };
+            
+            response = await fetch(url, { ...options, headers: newHeaders });
+        } else {
+            console.log('Refresh falló, redirigiendo a login');
+            localStorage.removeItem('token');
             window.location.href = 'index.html';
         }
     }
+    
+    return response;
+}
 
-    function authHeaders() {
-        const token = localStorage.getItem('token');
-        return token ? { 'Authorization': `Bearer ${token}` } : {};
-    }
+document.addEventListener('DOMContentLoaded', () => {
+    // --- Auth Functions ---
+    let currentUser = null;
 
-    // Función para hacer peticiones con reintento automático de token
-    async function fetchWithAuth(url, options = {}) {
-        const token = localStorage.getItem('token');
-        
-        // Añadir headers de autorización
-        const headers = {
-            ...options.headers,
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-        };
-        
-        // Primera intento
-        let response = await fetch(url, { ...options, headers });
-        
-        // Si el token expiró (401), intentar refresh
-        if (response.status === 401) {
-            console.log('Token expirado, intentando refresh...');
-            
-            // Llamar a /auth/refresh
-            const refreshResponse = await fetch(`${API_URL}/auth/refresh`, {
-                method: 'POST'
-            });
-            
-            if (refreshResponse.ok) {
-                const data = await refreshResponse.json();
-                
-                // Guardar nuevo access_token
-                localStorage.setItem('token', data.access_token);
-                console.log('Token renovado, reintentando petición...');
-                
-                // Reintentar con nuevo token
-                const newHeaders = {
-                    ...options.headers,
-                    'Authorization': `Bearer ${data.access_token}`
-                };
-                
-                response = await fetch(url, { ...options, headers: newHeaders });
-            } else {
-                // Refresh falló, redirigir a login
-                console.log('Refresh falló, redirigiendo a login');
-                localStorage.removeItem('token');
-                window.location.href = 'index.html';
-            }
-        }
-        
-        return response;
-    }
+    // Functions moved outside: requireAuth, authHeaders, fetchWithAuth
 
     async function register(email, username, password) {
         const submitBtn = document.getElementById('submitBtn');
