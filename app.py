@@ -19,6 +19,7 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 
 from generate_report import generate_report
+from middleware import AuthMiddleware
 
 # Import Database & Models
 from database import get_db, engine
@@ -38,6 +39,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(AuthMiddleware)
 
 # =========================
 # STATIC FILES & TEMPLATES
@@ -180,6 +183,16 @@ async def login(request: LoginRequest, response: Response, db: Session = Depends
         max_age=60 * 60 * 24 * REFRESH_TOKEN_EXPIRE_DAYS
     )
     
+    # Set access token in httpOnly cookie for middleware auth
+    response.set_cookie(
+        key="access_token",
+        value=access_token,
+        httponly=True,
+        secure=False,
+        samesite="lax",
+        max_age=60 * ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+    
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -201,10 +214,27 @@ async def accept_consent(
 async def logout(
     cleanup: bool = True,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user_from_token)
+    current_user: User = Depends(get_current_user_from_token),
+    response: Response = None
 ):
     current_user.last_logout = datetime.utcnow()
     db.commit()
+    
+    # Clear cookies
+    response.set_cookie(
+        key="access_token",
+        value="",
+        httponly=True,
+        max_age=0,
+        path="/"
+    )
+    response.set_cookie(
+        key="refresh_token",
+        value="",
+        httponly=True,
+        max_age=0,
+        path="/"
+    )
     
     if cleanup:
         # Get all image URLs from database
