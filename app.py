@@ -16,6 +16,11 @@ from typing import Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc
 
+# Librería para cifrar contraseñas con bcrypt
+from passlib.context import CryptContext
+
+
+
 # Import Database & Models
 from database import get_db, engine
 from models import User, Case, Image as DbImage, InferenceResult, Datos, users_role_enum
@@ -50,6 +55,21 @@ if not os.path.exists(UPLOAD_DIR):
 
 # Mount uploads dir to serve images
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+
+# =========================
+# CONFIGURACIÓN DE SEGURIDAD
+# =========================
+# Esto crea un "cifrador" de contraseñas usando el algoritmo bcrypt.
+# bcrypt convierte "1234" en algo como "$2b$12$LJ3m4ks..." que es imposible de descifrar.
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def get_password_hash(password: str) -> str:
+    """
+    Recibe una contraseña en texto plano (ej: "1234")
+    y devuelve su versión cifrada (ej: "$2b$12$LJ3m4ks...")
+    Nunca guardamos la contraseña real en la base de datos.
+    """
+    return pwd_context.hash(password)
 
 # =========================
 # PYDANTIC MODELS (Request Bodies)
@@ -214,7 +234,46 @@ transform = transforms.Compose([
     transforms.ToTensor(),
     transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
 ])
+# =========================
+# REGISTRO DE USUARIOS
+# =========================
 
+# Esquema para recibir los datos del registro.
+# Un "esquema" es como un formulario: define qué campos se esperan recibir.
+class RegisterSchema(BaseModel):
+    email: str       # El correo del usuario
+    password: str    # La contraseña en texto plano
+
+@app.post("/register")
+async def register(
+    data: RegisterSchema,              # Los datos que envía el usuario (email y password)
+    db: Session = Depends(get_db)      # La conexión a la base de datos
+):
+    # PASO 1: Comprobar que el email no exista ya en la base de datos
+    existing_user = db.query(User).filter(User.email == data.email).first()
+    if existing_user:
+        # Si ya existe, devolvemos un error 400 (petición incorrecta)
+        raise HTTPException(status_code=400, detail="El email ya está registrado")
+
+    # PASO 2: Cifrar la contraseña (nunca guardamos la contraseña real)
+    hashed = get_password_hash(data.password)
+
+    # PASO 3: Crear el nuevo usuario en la base de datos
+    new_user = User(
+        email=data.email,
+        password_hash=hashed,
+        role="user",              # Por defecto todos son "user", no "admin"
+        is_active=True,           # La cuenta se crea activa
+        created_at=datetime.utcnow()  # Fecha y hora actual
+    )
+
+    # PASO 4: Guardar en la base de datos
+    db.add(new_user)       # Añadimos el usuario a la sesión
+    db.commit()            # Confirmamos los cambios (se guarda de verdad)
+    db.refresh(new_user)   # Actualizamos el objeto para obtener el id que le asignó la BBDD
+
+    # PASO 5: Devolver la respuesta con el id y email del nuevo usuario
+    return {"id": new_user.id, "email": new_user.email}
 # =========================
 # ROUTES
 # =========================
