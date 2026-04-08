@@ -303,6 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <p><strong>Predicción:</strong> ${pred.prediction} (${pred.type})</p>
                     ${recommendation}
                     <p><strong>Fecha:</strong> ${new Date(pred.created_at).toLocaleString()}</p>
+                    ${pred.report_created_at ? `<p><strong>Informe generado:</strong> ${new Date(pred.report_created_at).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}</p>` : ''}
                     <p><strong>Probabilidades:</strong></p>
                     <ul>
                         ${Object.entries(pred.probabilities).map(([key, value]) => {
@@ -311,9 +312,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     return `<li style="${style}">${key}: ${value.toFixed(2)}%</li>`
                 }).join('')}
                     </ul>
-                    <button class="btn btn-primary" onclick="downloadReport(${pred.case_id})" style="margin-top: 10px;">
                         Descargar Informe PDF
                     </button>
+                    ${pred.has_report ? `<button class="btn" onclick="viewReport(${pred.case_id})" style="margin-top: 10px; background-color: #00a89c; color: white;">
                 </div>
             `}).join('');
         } catch (error) {
@@ -500,7 +501,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function downloadReport(caseId) {
         try {
-            const response = await fetchWithAuth(`${API_URL}/reports/${caseId}/pdf`);
             if (!response.ok) {
                 throw new Error('Error al generar el informe');
             }
@@ -521,6 +521,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.downloadReport = downloadReport;
 
+    async function viewReport(caseId) {
     // --- Onboarding Flow ---
 
     // Login Form Handler

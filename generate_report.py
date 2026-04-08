@@ -2,7 +2,6 @@
 from fpdf import FPDF
 import tempfile
 import os
-from datetime import datetime
 
 
 class ReportPDF(FPDF):
@@ -45,7 +44,7 @@ def generate_report(report_data: dict) -> bytes:
     pdf.alias_nb_pages()
     pdf.add_page()
 
-    fecha_generacion = datetime.now().strftime("%d/%m/%Y %H:%M")
+    fecha_generacion = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %H:%M")
     
     pdf.section_title('1. INFORMACION DEL INFORME')
     pdf.info_row('Fecha de Generacion', fecha_generacion)

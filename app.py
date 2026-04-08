@@ -23,7 +23,7 @@ from middleware import AuthMiddleware
 
 # Import Database & Models
 from database import get_db, engine
-from models import User, Case, Image as DbImage, InferenceResult, Datos, users_role_enum
+from models import User, Case, Image as DbImage, InferenceResult, Datos, users_role_enum, Report
 
 import models # Import all models to ensure they are registered
 
@@ -45,6 +45,7 @@ app.add_middleware(AuthMiddleware)
 # =========================
 # STATIC FILES & TEMPLATES
 # =========================
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
@@ -546,6 +547,7 @@ async def get_predictions(
         # Assuming one image and one result per case for now
         image = case.images[0] if case.images else None
         inf = case.inference_results[0] if case.inference_results else None
+        report = db.scalar(select(Report).where(Report.case_id == case.id))
         
         if image and inf:
             res_json = inf.result_json
@@ -557,7 +559,9 @@ async def get_predictions(
                 "probabilities": res_json.get("probabilities", {}),
                 "created_at": case.created_at.isoformat(),
                 "user_name": str(current_user.email),
-                "screening": res_json.get("screening", {})
+                "screening": res_json.get("screening", {}),
+                "has_report": report is not None,
+                "report_created_at": report.created_at.isoformat() if report else None
             })
             
     return output
@@ -566,6 +570,7 @@ async def get_predictions(
 @app.get("/reports/{case_id}/pdf")
 async def download_report(
     case_id: int,
+    regenerate: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user_from_token)
 ):
@@ -574,6 +579,15 @@ async def download_report(
     
     if not case:
         raise HTTPException(status_code=404, detail="Caso no encontrado")
+    
+    existing_report = db.scalar(select(Report).where(Report.case_id == case_id))
+    
+    if existing_report and os.path.exists(existing_report.url_pdf) and not regenerate:
+        return FileResponse(
+            path=existing_report.url_pdf,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=Informe_Melanoma_{case_id}.pdf"}
+        )
     
     image = case.images[0] if case.images else None
     inference = case.inference_results[0] if case.inference_results else None
@@ -606,7 +620,7 @@ async def download_report(
         "peso": datos.peso if datos else None,
         "altura": datos.altura if datos else None,
         "antecedentes": datos.antecedentes if datos else None,
-        "analysis_date": case.created_at.strftime("%d/%m/%Y %H:%M"),
+        "analysis_date": case.created_at.astimezone(ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %H:%M"),
         "clinical_factors": clinical_factors,
         "prediction": res_json.get("prediction", "Unknown"),
         "lesion_type": res_json.get("type", "Unknown"),
@@ -619,9 +633,54 @@ async def download_report(
     }
     
     pdf_bytes = generate_report(report_data)
+    
+    reports_dir = "reports"
+    if not os.path.exists(reports_dir):
+        os.makedirs(reports_dir)
+    
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    pdf_filename = f"report_{case_id}_{timestamp}.pdf"
+    pdf_path = os.path.join("reports", pdf_filename)
+    
+    with open(pdf_path, 'wb') as f:
+        f.write(pdf_bytes)
+    
+    new_report = Report(
+        case_id=case_id,
+        url_pdf=pdf_path
+    )
+    db.add(new_report)
+    db.commit()
 
     return Response(
         content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=Informe_Melanoma_{case_id}.pdf"}
+    )
+
+
+@app.get("/reports/{case_id}/pdf/view")
+async def view_report(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_token)
+):
+    stmt = select(Case).where(Case.id == case_id, Case.user_id == current_user.id)
+    case = db.scalar(stmt)
+    
+    if not case:
+        raise HTTPException(status_code=404, detail="Caso no encontrado")
+    
+    existing_report = db.scalar(select(Report).where(Report.case_id == case_id))
+    
+    if not existing_report:
+        raise HTTPException(status_code=404, detail="El informe aún no ha sido generado. Use el botón 'Descargar Informe PDF' para generarlo.")
+    
+    if not os.path.exists(existing_report.url_pdf):
+        raise HTTPException(status_code=404, detail="El archivo del informe no se encuentra en el servidor.")
+    
+    return FileResponse(
+        path=existing_report.url_pdf,
         media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=Informe_Melanoma_{case_id}.pdf"}
     )
