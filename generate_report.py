@@ -2,6 +2,8 @@
 from fpdf import FPDF
 import tempfile
 import os
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 
 class ReportPDF(FPDF):

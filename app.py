@@ -10,7 +10,8 @@ import torch
 import torch.nn as nn
 from torchvision import models as torchvision_models, transforms
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 import json
 from typing import Optional
 from sqlalchemy.orm import Session
@@ -70,13 +71,13 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.now(ZoneInfo("Europe/Madrid")) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire, "type": "access"})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 def create_refresh_token(data: dict) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    expire = datetime.now(ZoneInfo("Europe/Madrid")) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode.update({"exp": expire, "type": "refresh"})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -149,7 +150,7 @@ async def register(
         password_hash=get_password_hash(password),
         role="user",
         is_active=True,
-        created_at=datetime.utcnow()
+            created_at=datetime.now(ZoneInfo("Europe/Madrid"))
     )
     db.add(new_user)
     db.commit()
@@ -171,7 +172,7 @@ async def login(request: LoginRequest, response: Response, db: Session = Depends
         raise HTTPException(status_code=401, detail="Email o nombre de usuario incorrectos")
     
     # Update last login
-    user.last_login = datetime.utcnow()
+    user.last_login = datetime.now(ZoneInfo("Europe/Madrid"))
     db.commit()
     
     # Generate JWT tokens
@@ -222,7 +223,7 @@ async def logout(
     current_user: User = Depends(get_current_user_from_token),
     response: Response = None
 ):
-    current_user.last_logout = datetime.utcnow()
+    current_user.last_logout = datetime.now(ZoneInfo("Europe/Madrid"))
     db.commit()
     
     # Clear cookies
@@ -450,7 +451,7 @@ async def predict(
         contents = await file.read()
         
         # Save image to file system
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%Y%m%d_%H%M%S")
         safe_name = (file.filename or "image").replace("/", "_").replace("\\", "_")
         image_filename = f"{current_user.id}_{timestamp}_{safe_name}"
         image_path = os.path.join(UPLOAD_DIR, image_filename)
@@ -498,7 +499,7 @@ async def predict(
         new_case = Case(
             user_id=current_user.id,
             status="DONE",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(ZoneInfo("Europe/Madrid"))
         )
         db.add(new_case)
         db.flush() # Get ID

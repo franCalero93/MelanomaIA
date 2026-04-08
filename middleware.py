@@ -27,6 +27,7 @@ def is_public_path(path: str) -> bool:
         return True
     if any(path.endswith(ext) for ext in PUBLIC_EXTENSIONS):
         return True
+    if path.startswith("/static/") or path.startswith("/uploads/") or path.startswith("/reports/"):
         return True
     if path.startswith("/login") or path.startswith("/register"):
         return True

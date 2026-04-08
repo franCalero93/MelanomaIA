@@ -12,7 +12,8 @@ from sqlalchemy import (
     CheckConstraint
 )
 from sqlalchemy.orm import relationship, Mapped, mapped_column
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from database import Base
 
@@ -68,7 +69,7 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     last_login: Mapped[datetime | None] = mapped_column(
@@ -103,7 +104,7 @@ class Case(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     user = relationship("User", back_populates="cases")
@@ -136,7 +137,7 @@ class Image(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     case = relationship("Case", back_populates="images")
@@ -162,7 +163,7 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     case = relationship("Case", back_populates="reports")
@@ -190,7 +191,7 @@ class InferenceResult(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     case = relationship("Case", back_populates="inference_results")
@@ -213,7 +214,7 @@ class Datos(Base):
     peso: Mapped[float | None] = mapped_column(Float, nullable=True)
     altura: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(ZoneInfo("Europe/Madrid")))
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False, unique=True) # One profile per user mainly
 
     __table_args__ = (

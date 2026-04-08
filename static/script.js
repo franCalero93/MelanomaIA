@@ -312,9 +312,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     return `<li style="${style}">${key}: ${value.toFixed(2)}%</li>`
                 }).join('')}
                     </ul>
+                    <button class="btn btn-primary" onclick="downloadReport(${pred.case_id})" style="margin-top: 10px; margin-right: 10px;">
                         Descargar Informe PDF
                     </button>
                     ${pred.has_report ? `<button class="btn" onclick="viewReport(${pred.case_id})" style="margin-top: 10px; background-color: #00a89c; color: white;">
+                        Ver Informe Guardado
+                    </button>` : ''}
                 </div>
             `}).join('');
         } catch (error) {
@@ -501,6 +504,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function downloadReport(caseId) {
         try {
+            const response = await fetchWithAuth(`${API_URL}/reports/${caseId}/pdf?regenerate=true`);
             if (!response.ok) {
                 throw new Error('Error al generar el informe');
             }
@@ -522,6 +526,24 @@ document.addEventListener('DOMContentLoaded', () => {
     window.downloadReport = downloadReport;
 
     async function viewReport(caseId) {
+        try {
+            const response = await fetchWithAuth(`${API_URL}/reports/${caseId}/pdf/view`);
+            if (!response.ok) {
+                const error = await response.json();
+                alert(error.detail || 'Error al ver el informe');
+                return;
+            }
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            window.open(url, '_blank');
+        } catch (error) {
+            console.error('Error al ver el informe:', error);
+            alert('Error al ver el informe. Por favor, inténtelo de nuevo.');
+        }
+    }
+
+    window.viewReport = viewReport;
+
     // --- Onboarding Flow ---
 
     // Login Form Handler
