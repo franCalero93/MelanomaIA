@@ -89,13 +89,15 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 # PYDANTIC MODELS (Request Bodies)
 # =========================
 class UserProfileSchema(BaseModel):
-   
+    
     edad: Optional[int] = None
     antecedentes: Optional[str] = None # "si" or "no" in HTML/JS
     profesion: Optional[str] = None
     cp: Optional[str] = None
-    # Support for name/surnames if they were to be added back
-    name: Optional[str] = None 
+    name: Optional[str] = None
+    first_surname: Optional[str] = None
+    second_surname: Optional[str] = None
+    birth_date: Optional[str] = None
    
 class UpdateWeightSchema(BaseModel):
     weight: float

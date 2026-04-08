@@ -210,6 +210,12 @@ class Datos(Base):
     profesion: Mapped[str | None] = mapped_column(String(100), nullable=True)
     codigo_postal: Mapped[str | None] = mapped_column(String(10), nullable=True)
     
+    # Name fields from old database
+    name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    first_surname: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    second_surname: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    birth_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    
     # Added field for weight support
     peso: Mapped[float | None] = mapped_column(Float, nullable=True)
     altura: Mapped[float | None] = mapped_column(Float, nullable=True)
