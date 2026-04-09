@@ -1,4 +1,4 @@
-package com.melanoma.app.ui.theme
+package com.melanoma.app.presentation.theme
 
 import androidx.compose.ui.graphics.Color
 

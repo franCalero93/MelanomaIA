@@ -1,4 +1,4 @@
-package com.melanoma.app
+package com.melanoma.app.presentation.view
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -19,8 +19,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.melanoma.app.ui.theme.MelanomaAppTheme
+import dagger.hilt.android.AndroidEntryPoint
+import com.melanoma.app.presentation.theme.MelanomaAppTheme
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

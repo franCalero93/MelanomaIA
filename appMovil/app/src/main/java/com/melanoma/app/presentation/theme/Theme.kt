@@ -1,4 +1,4 @@
-package com.melanoma.app.ui.theme
+package com.melanoma.app.presentation.theme
 
 import android.app.Activity
 import android.os.Build
