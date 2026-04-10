@@ -316,7 +316,7 @@ async def root(request: Request):
 
 @app.get("/{page}.html")
 async def serve_html(request: Request, page: str):
-    return templates.TemplateResponse(f"{page}.html", {"request": request})
+    return templates.TemplateResponse(request=request, name=f"{page}.html")
 
 @app.post("/predict")
 async def predict(
