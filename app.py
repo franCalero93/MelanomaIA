@@ -234,6 +234,39 @@ transform = transforms.Compose([
     transforms.ToTensor(),
     transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
 ])
+
+# =========================
+# FILTRO DE VALIDACIÓN DE PIEL
+# =========================
+# Este modelo comprueba si la imagen es de piel o no
+# antes de enviarla al modelo de diagnóstico.
+# Si no es piel, se rechaza la imagen.
+try:
+    filtro_piel = torchvision_models.resnet18(weights=None)
+    filtro_piel.fc = nn.Linear(filtro_piel.fc.in_features, 2)  # 2 categorías: piel / no_piel
+    filtro_piel.load_state_dict(torch.load("model/filtro_piel_modelo.pth", map_location=device))
+    filtro_piel = filtro_piel.to(device)
+    filtro_piel.eval()  # Modo evaluación: solo predice, no aprende
+    print("Filtro de validación de piel cargado correctamente.")
+except Exception as e:
+    filtro_piel = None
+    print(f"Error al cargar el filtro de piel: {str(e)}")
+
+def verificar_piel(image_tensor):
+    """
+    Recibe una imagen ya transformada (tensor) y comprueba si es piel.
+    Devuelve True si es piel, False si no lo es.
+    """
+    if filtro_piel is None:
+        return True  # Si el filtro no se cargó, dejamos pasar (no bloqueamos)
+
+    with torch.no_grad():  # No calcular gradientes (más rápido)
+        outputs = filtro_piel(image_tensor)
+        probabilities = torch.softmax(outputs, dim=1)
+        # Categoría 0 = no_piel, Categoría 1 = piel
+        prob_piel = probabilities[0][1].item()  # Probabilidad de que sea piel
+        return prob_piel > 0.5  # Si es mayor del 50%, es piel
+
 # =========================
 # REGISTRO DE USUARIOS
 # =========================
@@ -279,7 +312,7 @@ async def register(
 # =========================
 @app.get("/")
 async def root(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="index.html")
 
 @app.get("/{page}.html")
 async def serve_html(request: Request, page: str):
@@ -312,6 +345,15 @@ async def predict(
         # Preprocess
         image = Image.open(io.BytesIO(contents)).convert("RGB")
         image_tensor = transform(image).unsqueeze(0).to(device)
+
+        # Verificar si la imagen es de piel antes de hacer el diagnóstico
+        if not verificar_piel(image_tensor):
+            # Si no es piel, borramos la imagen guardada y devolvemos error
+            os.remove(image_path)
+            raise HTTPException(
+                status_code=400,
+                detail="La imagen no parece corresponder a una lesión de piel. Por favor, suba una imagen dermatoscópica válida."
+            )
 
         # Inference
         with torch.no_grad():
