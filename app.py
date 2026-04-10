@@ -475,7 +475,7 @@ def verificar_piel(image_tensor):
         probabilities = torch.softmax(outputs, dim=1)
         # Categoría 0 = no_piel, Categoría 1 = piel
         prob_piel = probabilities[0][1].item()  # Probabilidad de que sea piel
-        return prob_piel > 0.5  # Si es mayor del 50%, es piel
+        return prob_piel > 0.95  # Si es mayor del 95%, es piel
 
 # =========================
 # REGISTRO DE USUARIOS
@@ -625,7 +625,8 @@ async def predict(
         response["case_id"] = new_case.id
 
         return JSONResponse(content=response, status_code=200)
-
+    except HTTPException:
+        raise  # Relanza HTTP exceptions para que FastAPI las maneje correctamente
     except Exception as e:
         print(f"Error en /predict: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error al procesar la imagen: {str(e)}")
