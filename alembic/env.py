@@ -8,6 +8,10 @@ from alembic import context
 import os
 import sys
 
+# Load .env file for environment variables
+from dotenv import load_dotenv
+load_dotenv()
+
 # add your model's MetaData object here
 # for 'autogenerate' support
 sys.path.append(os.getcwd())
