@@ -18,7 +18,8 @@ class MelanomaRepositoryImpl @Inject constructor(
             val body = MultipartBody.Part.createFormData("image", imageFile.name, requestFile)
             
             val response = apiService.uploadImage(body)
-            Result.success("Predicción: ${response.result} (${response.confidence * 100}%)")
+            val confidence = response.probabilities[response.prediction] ?: 0.0
+            Result.success("Predicción: ${response.prediction} (${String.format("%.1f", confidence * 100)}%)")
         } catch (e: Exception) {
             Result.failure(e)
         }
