@@ -439,7 +439,7 @@ fun DashboardScreen(onNavigateToDiagnostic: () -> Unit, onLogout: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(60.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
             ) {
-                Text("Diagnóstico del Lunar", fontSize = 18.sp)
+                Text("Diagnóstico del lunar", fontSize = 18.sp)
             }
             
             Spacer(modifier = Modifier.height(16.dp))
@@ -457,7 +457,7 @@ fun DashboardScreen(onNavigateToDiagnostic: () -> Unit, onLogout: () -> Unit) {
                 onClick = { /* Ir a datos personales */ },
                 modifier = Modifier.fillMaxWidth().height(60.dp)
             ) {
-                Text("Mis Datos y Contraseña", fontSize = 18.sp, color = Color(0xFF002b45))
+                Text("Mis datos y contraseña", fontSize = 18.sp, color = Color(0xFF002b45))
             }
         }
     }
@@ -466,6 +466,13 @@ fun DashboardScreen(onNavigateToDiagnostic: () -> Unit, onLogout: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiagnosticScreen(onBack: () -> Unit, onLogout: () -> Unit) {
+    var imageUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val galleryLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri: android.net.Uri? ->
+        imageUri = uri
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -508,13 +515,26 @@ fun DiagnosticScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Selecciona una foto de tu galería", color = Color.Gray)
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = { /* Abrir galería */ },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray)
-                    ) {
-                        Text("Buscar Imagen", color = Color.Black)
+                    if (imageUri != null) {
+                        Text("✅ Imagen seleccionada", color = Color(0xFF388E3C), fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Lista para analizar", color = Color.Gray, fontSize = 12.sp)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = { galleryLauncher.launch("image/*") },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray)
+                        ) {
+                            Text("Cambiar Imagen", color = Color.Black)
+                        }
+                    } else {
+                        Text("Selecciona una foto de tu galería", color = Color.Gray)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = { galleryLauncher.launch("image/*") },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray)
+                        ) {
+                            Text("Buscar Imagen", color = Color.Black)
+                        }
                     }
                 }
             }
@@ -522,7 +542,7 @@ fun DiagnosticScreen(onBack: () -> Unit, onLogout: () -> Unit) {
             Spacer(modifier = Modifier.height(32.dp))
             
             Button(
-                onClick = { /* Llamada a la API de predicción */ },
+                onClick = { /* Llamada a la API de predicción usando imageUri */ },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
             ) {
