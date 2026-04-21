@@ -1,6 +1,11 @@
 package com.melanoma.app.data.repository
 
 import com.melanoma.app.data.remote.ApiService
+import com.melanoma.app.data.remote.UpdateWeightRequest
+import com.melanoma.app.data.remote.UserProfileRequest
+import com.melanoma.app.domain.model.DiagnosisHistory
+import com.melanoma.app.domain.model.UserProfile
+import com.melanoma.app.domain.model.User
 import com.melanoma.app.domain.repository.MelanomaRepository
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -15,11 +20,86 @@ class MelanomaRepositoryImpl @Inject constructor(
     override suspend fun predictMelanoma(imageFile: File): Result<String> {
         return try {
             val requestFile = imageFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
-            val body = MultipartBody.Part.createFormData("image", imageFile.name, requestFile)
+            val body = MultipartBody.Part.createFormData("file", imageFile.name, requestFile)
             
             val response = apiService.uploadImage(body)
             val confidence = response.probabilities[response.prediction] ?: 0.0
-            Result.success("Predicción: ${response.prediction} (${String.format("%.1f", confidence * 100)}%)")
+            val action = response.screening.action
+            Result.success("${response.prediction} (${String.format("%.1f", confidence * 100)}%)\n$action")
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun login(email: String, password: String): Result<User> {
+        return if (email == "tecnico" && password == "melanoma2026") {
+            Result.success(User(
+                id = "1",
+                email = "tecnico",
+                fullName = "Usuario Técnico"
+            ))
+        } else {
+            Result.failure(Exception("Credenciales incorrectas (demo)"))
+        }
+    }
+
+    override suspend fun register(email: String, password: String, fullName: String): Result<User> {
+        // Registration not supported in demo mode
+        return Result.failure(Exception("Registro no disponible en modo demo"))
+    }
+
+    override suspend fun getProfile(): Result<UserProfile> {
+        return try {
+            val response = apiService.getProfile()
+            Result.success(UserProfile(
+                age = response.edad,
+                historyMelanoma = response.antecedentes,
+                profession = response.profesion,
+                zipCode = response.cp,
+                weight = response.weight,
+                name = response.name
+            ))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateProfile(profile: UserProfile): Result<String> {
+        return try {
+            val response = apiService.updateProfile(UserProfileRequest(
+                edad = profile.age,
+                antecedentes = profile.historyMelanoma,
+                profesion = profile.profession,
+                cp = profile.zipCode
+            ))
+            Result.success(response.message)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateWeight(weight: Double): Result<String> {
+        return try {
+            val response = apiService.updateWeight(UpdateWeightRequest(weight))
+            Result.success(response.message)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun getHistory(query: String?): Result<List<DiagnosisHistory>> {
+        return try {
+            val response = apiService.getPredictions(query)
+            Result.success(response.map { item ->
+                val conf = item.probabilities[item.prediction] ?: 0.0
+                DiagnosisHistory(
+                    imagePath = item.imagePath,
+                    result = item.prediction,
+                    type = item.type,
+                    date = item.createdAt,
+                    confidence = conf
+                )
+            })
         } catch (e: Exception) {
             Result.failure(e)
         }

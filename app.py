@@ -17,8 +17,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, desc
 
 # Import Database & Models
-from database import get_db, engine
+from database import get_db, engine, Base
 from models import User, Case, Image as DbImage, InferenceResult, Datos, users_role_enum
+
+# Ensure tables are created
+Base.metadata.create_all(bind=engine)
 
 import models # Import all models to ensure they are registered
 
@@ -287,39 +290,49 @@ async def predict(
         }
 
         # Save to DB (Case, Image, InferenceResult)
-        new_case = Case(
-            user_id=current_user.id,
-            status="DONE",
-            created_at=datetime.utcnow()
-        )
-        db.add(new_case)
-        db.flush() # Get ID
+        try:
+            new_case = Case(
+                user_id=current_user.id,
+                status="DONE",
+                created_at=datetime.utcnow()
+            )
+            db.add(new_case)
+            db.flush() # Get ID
 
-        new_image = DbImage(
-            case_id=new_case.id,
-            url=f"/uploads/{image_filename}", # DB stores relative URL
-            provider="local"
-        )
-        db.add(new_image)
-        
-        new_inference = InferenceResult(
-            case_id=new_case.id,
-            model_version="resnet18_v1",
-            result_json=response
-        )
-        db.add(new_inference)
-        
-        db.commit()
+            new_image = DbImage(
+                case_id=new_case.id,
+                url=f"/uploads/{image_filename}", # DB stores relative URL
+                provider="local"
+            )
+            db.add(new_image)
+            
+            new_inference = InferenceResult(
+                case_id=new_case.id,
+                model_version="resnet18_v1",
+                result_json=response
+            )
+            db.add(new_inference)
+            
+            db.commit()
+            print(f"Predicción guardada en BD para usuario {current_user.id}")
+        except Exception as db_error:
+            db.rollback()
+            print(f"Error al guardar en BD: {str(db_error)}")
+            # Even if DB fails, we could return the result, but let's see why it fails
+            raise db_error
 
         return JSONResponse(content=response, status_code=200)
 
     except Exception as e:
-        print(f"Error en /predict: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Error al procesar la imagen: {str(e)}")
+        import traceback
+        error_trace = traceback.format_exc()
+        print(f"Error en /predict: {str(e)}\n{error_trace}")
+        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
 
 
 @app.get("/predictions")
 async def get_predictions(
+    query: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -340,9 +353,24 @@ async def get_predictions(
         
         if image and inf:
             res_json = inf.result_json
+            prediction_text = res_json.get("prediction", "Unknown")
+            
+            # Apply search filter if query is provided
+            if query:
+                q = query.lower()
+                # Search in prediction name or probabilities names
+                found = q in prediction_text.lower()
+                if not found:
+                    for prob_name in res_json.get("probabilities", {}).keys():
+                        if q in prob_name.lower():
+                            found = True
+                            break
+                if not found:
+                    continue
+
             output.append({
                 "image_path": image.url,
-                "prediction": res_json.get("prediction", "Unknown"),
+                "prediction": prediction_text,
                 "type": res_json.get("type", "Unknown"),
                 "probabilities": res_json.get("probabilities", {}),
                 "created_at": case.created_at.isoformat(),

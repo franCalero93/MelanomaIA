@@ -15,7 +15,9 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideMelanomaRepository(apiService: ApiService): MelanomaRepository {
+    fun provideMelanomaRepository(
+        apiService: ApiService
+    ): MelanomaRepository {
         return MelanomaRepositoryImpl(apiService)
     }
 }

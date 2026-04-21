@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,11 +24,26 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.Checkbox
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dagger.hilt.android.AndroidEntryPoint
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.melanoma.app.presentation.viewmodel.AuthViewModel
+import com.melanoma.app.presentation.viewmodel.AuthState
+import com.melanoma.app.presentation.viewmodel.ProfileViewModel
+import com.melanoma.app.presentation.viewmodel.ProfileState
+import com.melanoma.app.presentation.viewmodel.ResultState
+import com.melanoma.app.presentation.viewmodel.HistoryViewModel
+import com.melanoma.app.presentation.viewmodel.HistoryState
+import com.melanoma.app.domain.model.UserProfile
+import com.melanoma.app.domain.model.DiagnosisHistory
+import com.melanoma.app.presentation.viewmodel.DiagnosticViewModel
+import com.melanoma.app.presentation.viewmodel.PredictionState
+import com.melanoma.app.core.utils.UriUtils
+import androidx.compose.ui.platform.LocalContext
 import com.melanoma.app.presentation.theme.MelanomaAppTheme
 
 @AndroidEntryPoint
@@ -44,45 +60,84 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class AppScreen {
-    LOGIN, CONSENT, DASHBOARD, DIAGNOSTIC
+    LOGIN, REGISTER, CONSENT, DASHBOARD, DIAGNOSTIC, HISTORY, PROFILE
 }
 
 @Composable
-fun MainApp() {
+fun MainApp(viewModel: AuthViewModel = viewModel()) {
     var currentScreen by remember { mutableStateOf(AppScreen.LOGIN) }
+    val authState by viewModel.authState
+
+    // Handle authentication state changes
+    LaunchedEffect(authState) {
+        if (authState is AuthState.Success) {
+            currentScreen = AppScreen.CONSENT
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color(0xFFF0F4F8)
     ) {
         when (currentScreen) {
-            AppScreen.LOGIN -> LoginScreen(onLoginSuccess = { currentScreen = AppScreen.CONSENT })
+            AppScreen.LOGIN -> LoginScreen(
+                viewModel = viewModel,
+                onNavigateToRegister = { currentScreen = AppScreen.REGISTER }
+            )
+            AppScreen.REGISTER -> RegisterScreen(
+                viewModel = viewModel,
+                onBackToLogin = { currentScreen = AppScreen.LOGIN }
+            )
             AppScreen.CONSENT -> ConsentScreen(
                 onAccept = { currentScreen = AppScreen.DASHBOARD },
-                onBack = { currentScreen = AppScreen.LOGIN }
+                onBack = { 
+                    viewModel.logout()
+                    currentScreen = AppScreen.LOGIN 
+                }
             )
             AppScreen.DASHBOARD -> DashboardScreen(
                 onNavigateToDiagnostic = { currentScreen = AppScreen.DIAGNOSTIC },
-                onLogout = { currentScreen = AppScreen.LOGIN }
+                onNavigateToHistory = { currentScreen = AppScreen.HISTORY },
+                onNavigateToProfile = { currentScreen = AppScreen.PROFILE },
+                onLogout = { 
+                    viewModel.logout()
+                    currentScreen = AppScreen.LOGIN 
+                }
             )
             AppScreen.DIAGNOSTIC -> DiagnosticScreen(
                 onBack = { currentScreen = AppScreen.DASHBOARD },
-                onLogout = { currentScreen = AppScreen.LOGIN }
+                onLogout = { 
+                    viewModel.logout()
+                    currentScreen = AppScreen.LOGIN 
+                }
+            )
+            AppScreen.HISTORY -> HistoryScreen(
+                onBack = { currentScreen = AppScreen.DASHBOARD },
+                onLogout = { 
+                    viewModel.logout()
+                    currentScreen = AppScreen.LOGIN 
+                }
+            )
+            AppScreen.PROFILE -> ProfileScreen(
+                onBack = { currentScreen = AppScreen.DASHBOARD },
+                onLogout = { 
+                    viewModel.logout()
+                    currentScreen = AppScreen.LOGIN 
+                }
             )
         }
     }
 }
 
-// Credenciales de prueba (eliminar cuando se conecte el backend real)
-private const val DEMO_USER = "TECNICO"
-private const val DEMO_PASS = "melanoma2026"
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LoginScreen(onLoginSuccess: () -> Unit) {
-    var username by remember { mutableStateOf("") }
+fun LoginScreen(
+    viewModel: AuthViewModel,
+    onNavigateToRegister: () -> Unit
+) {
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var loginError by remember { mutableStateOf(false) }
+    val authState by viewModel.authState
 
     Column(
         modifier = Modifier
@@ -109,14 +164,11 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                 )
 
                 OutlinedTextField(
-                    value = username,
-                    onValueChange = {
-                        username = it
-                        loginError = false
-                    },
-                    label = { Text("Usuario") },
-                    placeholder = { Text("TECNICO") },
-                    isError = loginError,
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Correo Electrónico") },
+                    placeholder = { Text("ejemplo@correo.com") },
+                    isError = authState is AuthState.Error,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -124,21 +176,18 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
 
                 OutlinedTextField(
                     value = password,
-                    onValueChange = {
-                        password = it
-                        loginError = false
-                    },
+                    onValueChange = { password = it },
                     label = { Text("Contraseña") },
                     visualTransformation = PasswordVisualTransformation(),
-                    isError = loginError,
+                    isError = authState is AuthState.Error,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 // Mensaje de error
-                if (loginError) {
+                if (authState is AuthState.Error) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Usuario o contraseña incorrectos",
+                        text = (authState as AuthState.Error).message,
                         color = Color(0xFFD32F2F),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
@@ -148,61 +197,145 @@ fun LoginScreen(onLoginSuccess: () -> Unit) {
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
-                    onClick = {
-                        val isUserCorrect = username.trim().equals(DEMO_USER, ignoreCase = true)
-                        val isPassCorrect = password.trim() == DEMO_PASS
-                        
-                        if (isUserCorrect && isPassCorrect) {
-                            loginError = false
-                            onLoginSuccess()
-                        } else {
-                            loginError = true
-                        }
-                    },
+                    onClick = { viewModel.login(email, password) },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6)),
+                    enabled = authState !is AuthState.Loading
                 ) {
-                    Text("Iniciar", fontSize = 16.sp)
+                    if (authState is AuthState.Loading) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                    } else {
+                        Text("Iniciar", fontSize = 16.sp)
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "¿No tienes cuenta? ", fontSize = 14.sp)
+                    Text(
+                        text = "Regístrate aquí",
+                        color = Color(0xFF0077b6),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { onNavigateToRegister() }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "¿Olvidó su contraseña?",
-                    color = Color(0xFF0077b6),
-                    fontSize = 14.sp,
-                    modifier = Modifier.clickable { /* Mostrar diálogo de recuperación */ }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Pista de credenciales de prueba — eliminar en producción
-        Card(
-            modifier = Modifier.fillMaxWidth(0.9f),
-            shape = RoundedCornerShape(8.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1))
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text(
-                    text = "🔑 Credenciales de prueba",
-                    fontWeight = FontWeight.Bold,
+                    text = "Acceso de prueba: tecnico / melanoma2026",
                     fontSize = 12.sp,
-                    color = Color(0xFF795548)
+                    color = Color.Gray,
+                    textAlign = TextAlign.Center,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = "Usuario: TECNICO", fontSize = 12.sp, color = Color(0xFF5D4037))
-                Text(text = "Contraseña: melanoma2026", fontSize = 12.sp, color = Color(0xFF5D4037))
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            text = "© 2026 Proyecto Melanoma | Versión 1.0.2",
+            text = "© 2026 Proyecto Melanoma | Versión 1.1.0",
             fontSize = 12.sp,
             color = Color.Gray
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RegisterScreen(
+    viewModel: AuthViewModel,
+    onBackToLogin: () -> Unit
+) {
+    var email by remember { mutableStateOf("") }
+    var fullName by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val authState by viewModel.authState
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(0.9f),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Crear Cuenta",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF002b45),
+                    modifier = Modifier.padding(bottom = 24.dp)
+                )
+
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Nombre Completo") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Correo Electrónico") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Contraseña") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (authState is AuthState.Error) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = (authState as AuthState.Error).message,
+                        color = Color(0xFFD32F2F),
+                        fontSize = 13.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Button(
+                    onClick = { viewModel.register(email, password, fullName) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6)),
+                    enabled = authState !is AuthState.Loading
+                ) {
+                    if (authState is AuthState.Loading) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                    } else {
+                        Text("Registrarse", fontSize = 16.sp)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Volver al inicio de sesión",
+                    color = Color(0xFF0077b6),
+                    fontSize = 14.sp,
+                    modifier = Modifier.clickable { onBackToLogin() }
+                )
+            }
+        }
     }
 }
 
@@ -399,7 +532,12 @@ fun ConsentSection(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DashboardScreen(onNavigateToDiagnostic: () -> Unit, onLogout: () -> Unit) {
+fun DashboardScreen(
+    onNavigateToDiagnostic: () -> Unit,
+    onNavigateToHistory: () -> Unit,
+    onNavigateToProfile: () -> Unit,
+    onLogout: () -> Unit
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -445,7 +583,7 @@ fun DashboardScreen(onNavigateToDiagnostic: () -> Unit, onLogout: () -> Unit) {
             Spacer(modifier = Modifier.height(16.dp))
             
             OutlinedButton(
-                onClick = { /* Ir a historial */ },
+                onClick = onNavigateToHistory,
                 modifier = Modifier.fillMaxWidth().height(60.dp)
             ) {
                 Text("Historial de Diagnósticos", fontSize = 18.sp, color = Color(0xFF002b45))
@@ -454,7 +592,7 @@ fun DashboardScreen(onNavigateToDiagnostic: () -> Unit, onLogout: () -> Unit) {
             Spacer(modifier = Modifier.height(16.dp))
 
             OutlinedButton(
-                onClick = { /* Ir a datos personales */ },
+                onClick = onNavigateToProfile,
                 modifier = Modifier.fillMaxWidth().height(60.dp)
             ) {
                 Text("Mis datos y contraseña", fontSize = 18.sp, color = Color(0xFF002b45))
@@ -465,8 +603,15 @@ fun DashboardScreen(onNavigateToDiagnostic: () -> Unit, onLogout: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiagnosticScreen(onBack: () -> Unit, onLogout: () -> Unit) {
+fun DiagnosticScreen(
+    onBack: () -> Unit, 
+    onLogout: () -> Unit,
+    viewModel: DiagnosticViewModel = viewModel()
+) {
     var imageUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val predictionState by viewModel.predictionState.collectAsState()
+    val context = LocalContext.current
+
     val galleryLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri: android.net.Uri? ->
@@ -522,7 +667,8 @@ fun DiagnosticScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = { galleryLauncher.launch("image/*") },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray)
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.LightGray),
+                            enabled = predictionState !is PredictionState.Loading
                         ) {
                             Text("Cambiar Imagen", color = Color.Black)
                         }
@@ -542,11 +688,447 @@ fun DiagnosticScreen(onBack: () -> Unit, onLogout: () -> Unit) {
             Spacer(modifier = Modifier.height(32.dp))
             
             Button(
-                onClick = { /* Llamada a la API de predicción usando imageUri */ },
+                onClick = {
+                    imageUri?.let { uri ->
+                        val file = UriUtils.uriToFile(context, uri)
+                        if (file != null) {
+                            viewModel.predict(file)
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6)),
+                enabled = imageUri != null && predictionState !is PredictionState.Loading
             ) {
-                Text("Predecir", fontSize = 18.sp)
+                if (predictionState is PredictionState.Loading) {
+                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                } else {
+                    Text("Predecir", fontSize = 18.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // UI feedback for results
+            when (predictionState) {
+                is PredictionState.Success -> {
+                    val resultText = (predictionState as PredictionState.Success).result
+                    val lines = resultText.split("\n")
+                    val prediction = lines.getOrNull(0) ?: ""
+                    val action = lines.getOrNull(1) ?: ""
+                    
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = RoundedCornerShape(16.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = Color(0xFF0077b6),
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "Informe de Análisis",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color(0xFF002b45)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Divider(color = Color.LightGray.copy(alpha = 0.5f))
+                            Spacer(modifier = Modifier.height(16.dp))
+                            
+                            // Diagnosis Section
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("DIAGNÓSTICO", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = prediction,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (prediction.contains("Alto") || prediction.contains("Maligno")) 
+                                                Color(0xFFD32F2F) else Color(0xFF2E7D32),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(16.dp))
+                            
+                            // Action Section
+                            if (action.isNotEmpty()) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("RECOMENDACIÓN", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = action,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF002b45),
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Text(
+                                text = "⚠️ Este resultado es generado por una IA y NO sustituye un diagnóstico profesional.",
+                                fontSize = 11.sp,
+                                color = Color.DarkGray,
+                                textAlign = TextAlign.Center,
+                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                            )
+                        }
+                    }
+                }
+                is PredictionState.Error -> {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = "Error: ${(predictionState as PredictionState.Error).message}",
+                            modifier = Modifier.padding(16.dp),
+                            color = Color(0xFFD32F2F),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                else -> {}
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HistoryScreen(
+    onBack: () -> Unit, 
+    onLogout: () -> Unit,
+    viewModel: HistoryViewModel = viewModel()
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val historyState by viewModel.historyState
+
+    LaunchedEffect(Unit) {
+        viewModel.fetchHistory()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Historial de Diagnósticos") },
+                navigationIcon = {
+                    TextButton(onClick = onBack) {
+                        Text("< Volver", color = Color(0xFF0077b6))
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onLogout) {
+                        Text("Cerrar", color = Color.Red)
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Search Bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { 
+                    searchQuery = it
+                    viewModel.fetchHistory(it)
+                },
+                label = { Text("Buscar diagnóstico (ej: Melanoma)") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                placeholder = { Text("Escribe para buscar...") }
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            when (historyState) {
+                is HistoryState.Loading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Color(0xFF0077b6))
+                    }
+                }
+                is HistoryState.Success -> {
+                    val items = (historyState as HistoryState.Success).items
+                    if (items.isEmpty()) {
+                        EmptyHistoryView()
+                    } else {
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(items.size) { index ->
+                                HistoryCard(items[index])
+                            }
+                        }
+                    }
+                }
+                is HistoryState.Error -> {
+                    Text(
+                        text = (historyState as HistoryState.Error).message,
+                        color = Color.Red,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+                else -> {}
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyHistoryView() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Info,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = Color.LightGray
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = "No se encontraron resultados",
+            fontSize = 18.sp,
+            color = Color.Gray,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+fun HistoryCard(diagnosis: DiagnosisHistory) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Placeholder for image
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .background(Color(0xFFE3F2FD), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFF0077b6))
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column {
+                Text(
+                    text = diagnosis.result,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = Color(0xFF002b45)
+                )
+                Text(
+                    text = "Probabilidad: ${String.format("%.1f", diagnosis.confidence * 100)}%",
+                    fontSize = 14.sp,
+                    color = Color.Gray
+                )
+                Text(
+                    text = diagnosis.date.take(10), // Show only date part
+                    fontSize = 12.sp,
+                    color = Color.LightGray
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfileScreen(
+    onBack: () -> Unit,
+    onLogout: () -> Unit,
+    viewModel: ProfileViewModel = viewModel()
+) {
+    val profileState by viewModel.profileState
+    val updateState by viewModel.updateState
+    val scrollState = rememberScrollState()
+
+    // Form states
+    var name by remember { mutableStateOf("") }
+    var age by remember { mutableStateOf("") }
+    var hasHistory by remember { mutableStateOf(false) }
+    var profession by remember { mutableStateOf("") }
+    var zipCode by remember { mutableStateOf("") }
+    var weight by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        viewModel.getProfile()
+    }
+
+    LaunchedEffect(profileState) {
+        if (profileState is ProfileState.Success) {
+            val p = (profileState as ProfileState.Success).profile
+            name = p.name ?: ""
+            age = p.age?.toString() ?: ""
+            hasHistory = p.historyMelanoma?.lowercase() == "si"
+            profession = p.profession ?: ""
+            zipCode = p.zipCode ?: ""
+            weight = p.weight?.toString() ?: ""
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Mi Perfil") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                },
+                actions = {
+                    TextButton(onClick = onLogout) {
+                        Text("Cerrar", color = Color.Red)
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        if (profileState is ProfileState.Loading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(scrollState)
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(Modifier.padding(20.dp)) {
+                        Text("Información Personal", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF002b45))
+                        Spacer(Modifier.height(20.dp))
+
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            label = { Text("Nombre y Apellidos") },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = false 
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        OutlinedTextField(
+                            value = age,
+                            onValueChange = { age = it },
+                            label = { Text("Edad") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = hasHistory, onCheckedChange = { hasHistory = it })
+                            Text("Antecedentes familiares de melanoma", fontSize = 14.sp)
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+
+                        OutlinedTextField(
+                            value = profession,
+                            onValueChange = { profession = it },
+                            label = { Text("Profesión") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        OutlinedTextField(
+                            value = zipCode,
+                            onValueChange = { zipCode = it },
+                            label = { Text("Código Postal") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        OutlinedTextField(
+                            value = weight,
+                            onValueChange = { weight = it },
+                            label = { Text("Peso (kg)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(Modifier.height(32.dp))
+
+                        Button(
+                            onClick = {
+                                viewModel.updateProfile(UserProfile(
+                                    age = age.toIntOrNull(),
+                                    historyMelanoma = if (hasHistory) "si" else "no",
+                                    profession = profession,
+                                    zipCode = zipCode,
+                                    weight = weight.toDoubleOrNull(),
+                                    name = name
+                                ))
+                                weight.toDoubleOrNull()?.let { viewModel.updateWeight(it) }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6)),
+                            enabled = updateState !is ResultState.Loading
+                        ) {
+                            if (updateState is ResultState.Loading) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                            } else {
+                                Text("Guardar Cambios")
+                            }
+                        }
+
+                        if (updateState is ResultState.Success) {
+                            Text(
+                                "✅ ${(updateState as ResultState.Success).message}",
+                                color = Color(0xFF388E3C),
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(top = 16.dp)
+                            )
+                        } else if (updateState is ResultState.Error) {
+                            Text(
+                                "❌ ${(updateState as ResultState.Error).message}",
+                                color = Color.Red,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(top = 16.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }
