@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +43,7 @@ import com.melanoma.app.presentation.viewmodel.ResultState
 import com.melanoma.app.presentation.viewmodel.HistoryViewModel
 import com.melanoma.app.presentation.viewmodel.HistoryState
 import com.melanoma.app.domain.model.UserProfile
+import com.melanoma.app.domain.model.PredictionResult
 import com.melanoma.app.domain.model.DiagnosisHistory
 import com.melanoma.app.presentation.viewmodel.DiagnosticViewModel
 import com.melanoma.app.presentation.viewmodel.PredictionState
@@ -63,7 +65,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class AppScreen {
-    LOGIN, REGISTER, CONSENT, DASHBOARD, DIAGNOSTIC, HISTORY, PROFILE
+    LOGIN, REGISTER, CONSENT, DASHBOARD, DIAGNOSTIC, HISTORY, PROFILE, RESULT
 }
 
 @Composable
@@ -109,6 +111,7 @@ fun MainApp(viewModel: AuthViewModel = viewModel()) {
             )
             AppScreen.DIAGNOSTIC -> DiagnosticScreen(
                 onBack = { currentScreen = AppScreen.DASHBOARD },
+                onPredictionSuccess = { currentScreen = AppScreen.RESULT },
                 onLogout = { 
                     viewModel.logout()
                     currentScreen = AppScreen.LOGIN 
@@ -128,6 +131,27 @@ fun MainApp(viewModel: AuthViewModel = viewModel()) {
                     currentScreen = AppScreen.LOGIN 
                 }
             )
+            AppScreen.RESULT -> {
+                val diagnosticViewModel: DiagnosticViewModel = viewModel()
+                val predictionState by diagnosticViewModel.predictionState.collectAsState()
+                
+                if (predictionState is PredictionState.Success) {
+                    ResultScreen(
+                        result = (predictionState as PredictionState.Success).result,
+                        onBack = { 
+                            diagnosticViewModel.clearState()
+                            currentScreen = AppScreen.DASHBOARD 
+                        },
+                        onNewScan = {
+                            diagnosticViewModel.clearState()
+                            currentScreen = AppScreen.DIAGNOSTIC
+                        }
+                    )
+                } else {
+                    // Fallback if accessed incorrectly
+                    currentScreen = AppScreen.DASHBOARD
+                }
+            }
         }
     }
 }
@@ -633,13 +657,21 @@ fun DashboardScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiagnosticScreen(
-    onBack: () -> Unit, 
+    onBack: () -> Unit,
+    onPredictionSuccess: () -> Unit,
     onLogout: () -> Unit,
     viewModel: DiagnosticViewModel = viewModel()
 ) {
     var imageUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val predictionState by viewModel.predictionState.collectAsState()
     val context = LocalContext.current
+
+    // Observe prediction state to navigate to result screen
+    LaunchedEffect(predictionState) {
+        if (predictionState is PredictionState.Success) {
+            onPredictionSuccess()
+        }
+    }
 
     val galleryLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
@@ -652,8 +684,8 @@ fun DiagnosticScreen(
             TopAppBar(
                 title = { Text("Diagnóstico del Lunar") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("< Volver", color = Color(0xFF0077b6))
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color(0xFF0077b6))
                     }
                 },
                 actions = {
@@ -683,7 +715,7 @@ fun DiagnosticScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .height(250.dp)
                     .border(2.dp, Color.LightGray, RoundedCornerShape(12.dp))
                     .background(Color(0xFFFAFAFA)),
                 contentAlignment = Alignment.Center
@@ -691,8 +723,6 @@ fun DiagnosticScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (imageUri != null) {
                         Text("✅ Imagen seleccionada", color = Color(0xFF388E3C), fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Lista para analizar", color = Color.Gray, fontSize = 12.sp)
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = { galleryLauncher.launch("image/*") },
@@ -702,6 +732,13 @@ fun DiagnosticScreen(
                             Text("Cambiar Imagen", color = Color.Black)
                         }
                     } else {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = Color.LightGray,
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text("Selecciona una foto de tu galería", color = Color.Gray)
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
@@ -714,6 +751,8 @@ fun DiagnosticScreen(
                 }
             }
             
+            // Age and clinical context could go here in the future
+            
             Spacer(modifier = Modifier.height(32.dp))
             
             Button(
@@ -725,7 +764,7 @@ fun DiagnosticScreen(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier.fillMaxWidth().height(60.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6)),
                 enabled = imageUri != null && predictionState !is PredictionState.Loading
             ) {
@@ -738,96 +777,20 @@ fun DiagnosticScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // UI feedback for results
-            when (predictionState) {
-                is PredictionState.Success -> {
-                    val resultText = (predictionState as PredictionState.Success).result
-                    val lines = resultText.split("\n")
-                    val prediction = lines.getOrNull(0) ?: ""
-                    val action = lines.getOrNull(1) ?: ""
-                    
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Info,
-                                contentDescription = null,
-                                tint = Color(0xFF0077b6),
-                                modifier = Modifier.size(48.dp)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Informe de Análisis",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFF002b45)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Divider(color = Color.LightGray.copy(alpha = 0.5f))
-                            Spacer(modifier = Modifier.height(16.dp))
-                            
-                            // Diagnosis Section
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("DIAGNÓSTICO", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                                Text(
-                                    text = prediction,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (prediction.contains("Alto") || prediction.contains("Maligno")) 
-                                                Color(0xFFD32F2F) else Color(0xFF2E7D32),
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            
-                            Spacer(modifier = Modifier.height(16.dp))
-                            
-                            // Action Section
-                            if (action.isNotEmpty()) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("RECOMENDACIÓN", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = action,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color(0xFF002b45),
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Text(
-                                text = "⚠️ Este resultado es generado por una IA y NO sustituye un diagnóstico profesional.",
-                                fontSize = 11.sp,
-                                color = Color.DarkGray,
-                                textAlign = TextAlign.Center,
-                                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                            )
-                        }
-                    }
+            if (predictionState is PredictionState.Error) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "Error: ${(predictionState as PredictionState.Error).message}",
+                        modifier = Modifier.padding(16.dp),
+                        color = Color(0xFFD32F2F),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
-                is PredictionState.Error -> {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFEBEE)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = "Error: ${(predictionState as PredictionState.Error).message}",
-                            modifier = Modifier.padding(16.dp),
-                            color = Color(0xFFD32F2F),
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-                else -> {}
             }
         }
     }
@@ -1162,3 +1125,184 @@ fun ProfileScreen(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ResultScreen(
+    result: PredictionResult,
+    onBack: () -> Unit,
+    onNewScan: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+    
+    // Web-like alert logic
+    val isHighRisk = result.screening.isHighRisk
+    val heroColor = if (isHighRisk) Color(0xFFD32F2F) else Color(0xFF00796B)
+    val heroTitle = if (isHighRisk) "ALERTA: Riesgo Detectado" else "Resultado: Favorable"
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Informe Detallado", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Dashboard")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(scrollState)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Hero Card (Web-inspired Alert)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = heroColor),
+                shape = RoundedCornerShape(16.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = heroTitle,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Predicción: ${result.prediction}",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "Tipo: ${result.type}",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp
+                    )
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.3f))
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    Text(
+                        text = result.screening.action,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            // Probabilities Table Header
+            Text(
+                text = "Detalle de Probabilidades",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF002b45),
+                modifier = Modifier.align(Alignment.Start)
+            )
+            Text(
+                text = "Desglose por categoría de lesión cutánea",
+                fontSize = 14.sp,
+                color = Color.Gray,
+                modifier = Modifier.align(Alignment.Start)
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Probability Bars
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.5f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    result.probabilities.entries.sortedByDescending { it.value }.forEach { (label, prob) ->
+                        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = label, 
+                                    fontWeight = if (label == result.prediction) FontWeight.Bold else FontWeight.Normal,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    text = "${String.format("%.1f", prob * 100)}%",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (prob > 0.5) heroColor else Color.Black
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            // Simple horizontal bar
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .background(Color.LightGray.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction = prob.toFloat())
+                                        .height(8.dp)
+                                        .background(
+                                            if (label == result.prediction) heroColor else Color(0xFF0077b6).copy(alpha = 0.6f), 
+                                            RoundedCornerShape(4.dp)
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            // Legal disclaimer
+            Text(
+                text = "⚠️ ADVERTENCIA: Este informe es informativo y orientativo. No constituye un diagnóstico médico. Consulte siempre con un dermatólogo colegiado antes de tomar cualquier decisión médica.",
+                fontSize = 12.sp,
+                color = Color.DarkGray,
+                textAlign = TextAlign.Center,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(
+                onClick = onNewScan,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
+            ) {
+                Text("Realizar Nuevo Análisis", fontSize = 16.sp)
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier.fillMaxWidth().height(56.dp)
+            ) {
+                Text("Volver al Dashboard", fontSize = 16.sp, color = Color(0xFF0077b6))
+            }
+
+            Spacer(modifier = Modifier.height(48.dp))
+        }
+    }
+}

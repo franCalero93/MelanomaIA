@@ -33,9 +33,19 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
-        // En emuladores Android, 10.0.2.2 es el equivalente a localhost
+        // Lógica de detección automática: 
+        // 10.0.2.2 para el emulador, IP LAN para dispositivo físico
+        val isEmulator = android.os.Build.FINGERPRINT.contains("generic") || 
+                        android.os.Build.MODEL.contains("google_sdk") || 
+                        android.os.Build.MODEL.contains("Emulator") || 
+                        android.os.Build.MODEL.contains("Android SDK built for x86")
+        
+        val baseUrl = if (isEmulator) "http://10.0.2.2:8000/" else "http://192.168.1.133:8000/"
+        
+        println("MelanomaApp: Usando BaseUrl = $baseUrl (Emulator: $isEmulator)")
+
         return Retrofit.Builder()
-            .baseUrl("http://10.0.2.2:8000/") 
+            .baseUrl(baseUrl) 
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()

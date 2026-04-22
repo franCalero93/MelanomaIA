@@ -13,19 +13,33 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
 import javax.inject.Inject
 
+import com.melanoma.app.domain.model.ClinicalScreening
+import com.melanoma.app.domain.model.PredictionResult
+
 class MelanomaRepositoryImpl @Inject constructor(
     private val apiService: ApiService
 ) : MelanomaRepository {
     
-    override suspend fun predictMelanoma(imageFile: File): Result<String> {
+    override suspend fun predictMelanoma(imageFile: File): Result<PredictionResult> {
         return try {
             val requestFile = imageFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
             val body = MultipartBody.Part.createFormData("file", imageFile.name, requestFile)
             
             val response = apiService.uploadImage(body)
-            val confidence = response.probabilities[response.prediction] ?: 0.0
-            val action = response.screening.action
-            Result.success("${response.prediction} (${String.format("%.1f", confidence * 100)}%)\n$action")
+            
+            val domainResult = PredictionResult(
+                prediction = response.prediction,
+                type = response.type,
+                probabilities = response.probabilities,
+                screening = ClinicalScreening(
+                    score = response.screening.score,
+                    flags = response.screening.flags,
+                    action = response.screening.action,
+                    isHighRisk = response.screening.isHighRisk
+                )
+            )
+            
+            Result.success(domainResult)
         } catch (e: Exception) {
             Result.failure(e)
         }

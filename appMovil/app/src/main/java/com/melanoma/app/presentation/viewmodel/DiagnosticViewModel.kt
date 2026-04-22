@@ -1,5 +1,6 @@
 package com.melanoma.app.presentation.viewmodel
 
+import com.melanoma.app.domain.model.PredictionResult
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.melanoma.app.domain.usecase.PredictMelanomaUseCase
@@ -29,11 +30,15 @@ class DiagnosticViewModel @Inject constructor(
             }
         }
     }
+
+    fun clearState() {
+        _predictionState.value = PredictionState.Idle
+    }
 }
 
 sealed class PredictionState {
     object Idle : PredictionState()
     object Loading : PredictionState()
-    data class Success(val result: String) : PredictionState()
+    data class Success(val result: PredictionResult) : PredictionState()
     data class Error(val message: String) : PredictionState()
 }
