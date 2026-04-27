@@ -4,7 +4,7 @@ import os
 
 # DATABASE CONFIGURATION
 # Using SQLite for ease of local development
-DATABASE_URL = "sqlite:///./database.db"
+DATABASE_URL = "sqlite:///./database_v2.db"
 
 engine = create_engine(
     DATABASE_URL, 

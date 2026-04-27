@@ -40,7 +40,7 @@ object NetworkModule {
                         android.os.Build.MODEL.contains("Emulator") || 
                         android.os.Build.MODEL.contains("Android SDK built for x86")
         
-        val baseUrl = if (isEmulator) "http://10.0.2.2:8000/" else "http://192.168.1.133:8000/"
+        val baseUrl = if (isEmulator) "http://10.0.2.2:8000/" else "http://192.168.0.10:8000/"
         
         println("MelanomaApp: Usando BaseUrl = $baseUrl (Emulator: $isEmulator)")
 

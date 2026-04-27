@@ -134,7 +134,7 @@ class ClinicalEngine:
                 if prob > max_malignant_prob:
                     max_malignant_prob = prob
 
-        visual_risk_score = max_malignant_prob / 100.0
+        visual_risk_score = max_malignant_prob
         asymmetry_score = self.calculate_asymmetry(image_tensor)
         is_asymmetric = asymmetry_score > self.ASYMMETRY_THRESHOLD
 
@@ -149,7 +149,7 @@ class ClinicalEngine:
         if clinical_data.get('history_melanoma'): clinical_boost += 0.20
         if clinical_data.get('recent_changes'): clinical_boost += 0.15
         
-        final_risk_score = visual_risk_score
+        final_risk_score = min(1.0, visual_risk_score + clinical_boost)
         
         result = {
             "score": final_risk_score,
@@ -261,7 +261,7 @@ async def predict(
         with torch.no_grad():
             outputs = model(image_tensor)
             probabilities = torch.softmax(outputs, dim=1)
-            probs_np = probabilities[0].cpu().numpy() * 100
+            probs_np = probabilities[0].cpu().numpy()
 
         base_probs = {
             f"{label_map[i]['name']} ({label_map[i]['type']})": float(probs_np[i]) 
