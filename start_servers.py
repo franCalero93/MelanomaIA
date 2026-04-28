@@ -2,11 +2,24 @@ import uvicorn
 import os
 import sys
 
+def get_local_ip():
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # No necesita conexión real, solo fuerza al socket a elegir la interfaz de red correcta
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
 def main():
+    local_ip = get_local_ip()
     print("Iniciando Proyecto Melanoma Unificado...")
     print("Abriendo en:")
     print("  - WEB LOCAL: http://localhost:8000")
-    print(f"  - APP MÓVIL: http://192.168.1.133:8000")
+    print(f"  - APP MÓVIL: http://{local_ip}:8000")
     
     # Check if we are in the correct directory
     if not os.path.exists("app.py"):
