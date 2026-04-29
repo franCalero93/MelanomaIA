@@ -105,13 +105,16 @@ class MelanomaRepositoryImpl @Inject constructor(
         return try {
             val response = apiService.getPredictions(query)
             Result.success(response.map { item ->
-                val conf = item.probabilities[item.prediction] ?: 0.0
+                val bestClass = item.probabilities.maxByOrNull { it.value }
+                val diagnosisName = bestClass?.key ?: item.prediction
+                val confidence = bestClass?.value ?: 0.0
+
                 DiagnosisHistory(
                     imagePath = item.imagePath,
-                    result = item.prediction,
+                    result = diagnosisName,
                     type = item.type,
                     date = item.createdAt,
-                    confidence = conf,
+                    confidence = confidence,
                     probabilities = item.probabilities,
                     screening = item.screening?.let {
                         ClinicalScreening(

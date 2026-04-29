@@ -49,6 +49,8 @@ import com.melanoma.app.domain.model.ClinicalScreening
 import com.melanoma.app.presentation.viewmodel.DiagnosticViewModel
 import com.melanoma.app.presentation.viewmodel.PredictionState
 import com.melanoma.app.core.utils.UriUtils
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import com.melanoma.app.presentation.theme.MelanomaAppTheme
 import coil.compose.AsyncImage
@@ -961,22 +963,29 @@ fun HistoryCard(diagnosis: DiagnosisHistory, onClick: (DiagnosisHistory) -> Unit
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(60.dp)
-                    .background(Color(0xFFE3F2FD), RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFFE3F2FD))
             )
 
             Spacer(modifier = Modifier.width(16.dp))
 
             Column {
+                val isHighRisk = diagnosis.screening?.isHighRisk == true
+                val statusColor = if (isHighRisk) Color(0xFFD32F2F) else Color(0xFF388E3C)
+                
                 Text(
                     text = diagnosis.result,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    color = Color(0xFF002b45)
+                    color = Color(0xFF002b45),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Probabilidad: ${String.format("%.1f", diagnosis.confidence * 100)}%",
                     fontSize = 14.sp,
-                    color = Color.Gray
+                    color = if (diagnosis.confidence > 0.5) statusColor else Color.Gray,
+                    fontWeight = if (diagnosis.confidence > 0.5) FontWeight.Medium else FontWeight.Normal
                 )
                 Text(
                     text = diagnosis.date.take(10), // Show only date part
