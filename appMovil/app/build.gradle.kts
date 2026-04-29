@@ -1,4 +1,8 @@
 import java.net.NetworkInterface
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.Properties
+import java.io.FileInputStream
 
 plugins {
     alias(libs.plugins.android.application)
@@ -10,21 +14,40 @@ plugins {
 
 fun getLocalIpAddress(): String {
     try {
-        val interfaces = NetworkInterface.getNetworkInterfaces()
-        while (interfaces.hasMoreElements()) {
-            val networkInterface = interfaces.nextElement()
-            if (networkInterface.isLoopback || !networkInterface.isUp) continue
-            val addresses = networkInterface.inetAddresses
-            while (addresses.hasMoreElements()) {
-                val address = addresses.nextElement()
-                if (!address.isLoopbackAddress && !address.hostAddress.contains(":")) {
-                    return address.hostAddress
+        val propsFile = rootProject.file("local.properties")
+        if (propsFile.exists()) {
+            val props = Properties()
+            val stream = FileInputStream(propsFile)
+            props.load(stream)
+            stream.close()
+            val manualIp = props.getProperty("server.ip")
+            if (manualIp != null && manualIp.isNotEmpty()) return manualIp
+        }
+    } catch (e: Exception) {}
+
+    try {
+        val s = DatagramSocket()
+        s.connect(InetAddress.getByName("8.8.8.8"), 80)
+        val ip = s.localAddress.hostAddress
+        s.close()
+        if (ip != null && ip.isNotEmpty() && ip != "0.0.0.0") return ip
+    } catch (e: Exception) {}
+
+    try {
+        val en = NetworkInterface.getNetworkInterfaces()
+        while (en.hasMoreElements()) {
+            val ni = en.nextElement()
+            if (ni.isLoopback || !ni.isUp) continue
+            val addrs = ni.inetAddresses
+            while (addrs.hasMoreElements()) {
+                val addr = addrs.nextElement()
+                if (!addr.isLoopbackAddress && !addr.hostAddress.contains(":")) {
+                    return addr.hostAddress
                 }
             }
         }
-    } catch (e: Exception) {
-        e.printStackTrace()
-    }
+    } catch (e: Exception) {}
+    
     return "10.0.2.2"
 }
 
@@ -97,4 +120,5 @@ dependencies {
     
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.coil.compose)
 }

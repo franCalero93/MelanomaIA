@@ -45,11 +45,16 @@ import com.melanoma.app.presentation.viewmodel.HistoryState
 import com.melanoma.app.domain.model.UserProfile
 import com.melanoma.app.domain.model.PredictionResult
 import com.melanoma.app.domain.model.DiagnosisHistory
+import com.melanoma.app.domain.model.ClinicalScreening
 import com.melanoma.app.presentation.viewmodel.DiagnosticViewModel
 import com.melanoma.app.presentation.viewmodel.PredictionState
 import com.melanoma.app.core.utils.UriUtils
 import androidx.compose.ui.platform.LocalContext
 import com.melanoma.app.presentation.theme.MelanomaAppTheme
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import coil.request.ImageRequest
+import com.melanoma.app.BuildConfig
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -117,13 +122,31 @@ fun MainApp(viewModel: AuthViewModel = viewModel()) {
                     currentScreen = AppScreen.LOGIN 
                 }
             )
-            AppScreen.HISTORY -> HistoryScreen(
-                onBack = { currentScreen = AppScreen.DASHBOARD },
-                onLogout = { 
-                    viewModel.logout()
-                    currentScreen = AppScreen.LOGIN 
-                }
-            )
+            AppScreen.HISTORY -> {
+                val diagViewModel: DiagnosticViewModel = viewModel()
+                HistoryScreen(
+                    onBack = { currentScreen = AppScreen.DASHBOARD },
+                    onLogout = { 
+                        viewModel.logout()
+                        currentScreen = AppScreen.LOGIN 
+                    },
+                    onItemClick = { diagnosis ->
+                        val result = PredictionResult(
+                            prediction = diagnosis.result,
+                            type = diagnosis.type,
+                            probabilities = diagnosis.probabilities,
+                            screening = diagnosis.screening ?: ClinicalScreening(
+                                score = diagnosis.confidence,
+                                flags = emptyList(),
+                                action = "Consultar historial anterior.",
+                                isHighRisk = false
+                            )
+                        )
+                        diagViewModel.showResult(result)
+                        currentScreen = AppScreen.RESULT
+                    }
+                )
+            }
             AppScreen.PROFILE -> ProfileScreen(
                 onBack = { currentScreen = AppScreen.DASHBOARD },
                 onLogout = { 
@@ -801,6 +824,7 @@ fun DiagnosticScreen(
 fun HistoryScreen(
     onBack: () -> Unit, 
     onLogout: () -> Unit,
+    onItemClick: (DiagnosisHistory) -> Unit,
     viewModel: HistoryViewModel = viewModel()
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -866,7 +890,7 @@ fun HistoryScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(items.size) { index ->
-                                HistoryCard(items[index])
+                                HistoryCard(items[index], onItemClick)
                             }
                         }
                     }
@@ -908,9 +932,11 @@ fun EmptyHistoryView() {
 }
 
 @Composable
-fun HistoryCard(diagnosis: DiagnosisHistory) {
+fun HistoryCard(diagnosis: DiagnosisHistory, onClick: (DiagnosisHistory) -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick(diagnosis) },
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -919,15 +945,24 @@ fun HistoryCard(diagnosis: DiagnosisHistory) {
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Placeholder for image
-            Box(
+            // Display actual image using Coil
+            val imageUrl = if (diagnosis.imagePath.startsWith("http")) {
+                diagnosis.imagePath
+            } else {
+                BuildConfig.BASE_URL.removeSuffix("/") + diagnosis.imagePath
+            }
+            
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(imageUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "Imagen analizada",
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(60.dp)
-                    .background(Color(0xFFE3F2FD), RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Info, contentDescription = null, tint = Color(0xFF0077b6))
-            }
+                    .background(Color(0xFFE3F2FD), RoundedCornerShape(8.dp))
+            )
 
             Spacer(modifier = Modifier.width(16.dp))
 

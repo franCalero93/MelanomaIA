@@ -373,6 +373,7 @@ async def get_predictions(
                 "prediction": prediction_text,
                 "type": res_json.get("type", "Unknown"),
                 "probabilities": res_json.get("probabilities", {}),
+                "screening": res_json.get("screening", {}),
                 "created_at": case.created_at.isoformat(),
                 "user_name": str(current_user.email) # Or profile name if joined
             })

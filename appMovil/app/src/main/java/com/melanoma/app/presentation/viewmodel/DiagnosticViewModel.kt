@@ -31,6 +31,10 @@ class DiagnosticViewModel @Inject constructor(
         }
     }
 
+    fun showResult(result: PredictionResult) {
+        _predictionState.value = PredictionState.Success(result)
+    }
+
     fun clearState() {
         _predictionState.value = PredictionState.Idle
     }

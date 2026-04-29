@@ -111,7 +111,16 @@ class MelanomaRepositoryImpl @Inject constructor(
                     result = item.prediction,
                     type = item.type,
                     date = item.createdAt,
-                    confidence = conf
+                    confidence = conf,
+                    probabilities = item.probabilities,
+                    screening = item.screening?.let {
+                        ClinicalScreening(
+                            score = it.score,
+                            flags = it.flags,
+                            action = it.action,
+                            isHighRisk = it.isHighRisk
+                        )
+                    }
                 )
             })
         } catch (e: Exception) {

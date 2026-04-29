@@ -51,6 +51,7 @@ data class HistoryItem(
     val prediction: String,
     val type: String,
     val probabilities: Map<String, Double>,
+    val screening: ScreeningData?,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("user_name") val userName: String
 )

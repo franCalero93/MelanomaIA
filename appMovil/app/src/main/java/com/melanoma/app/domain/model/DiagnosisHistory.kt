@@ -5,5 +5,7 @@ data class DiagnosisHistory(
     val result: String,
     val type: String,
     val date: String,
-    val confidence: Double
+    val confidence: Double,
+    val probabilities: Map<String, Double> = emptyMap(),
+    val screening: ClinicalScreening? = null
 )
