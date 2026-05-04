@@ -57,6 +57,12 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import coil.request.ImageRequest
 import com.melanoma.app.BuildConfig
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.widget.Toast
+import androidx.compose.material.icons.filled.Download
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -969,7 +975,7 @@ fun HistoryCard(diagnosis: DiagnosisHistory, onClick: (DiagnosisHistory) -> Unit
 
             Spacer(modifier = Modifier.width(16.dp))
 
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 val isHighRisk = diagnosis.screening?.isHighRisk == true
                 val statusColor = if (isHighRisk) Color(0xFFD32F2F) else Color(0xFF388E3C)
                 
@@ -993,7 +999,43 @@ fun HistoryCard(diagnosis: DiagnosisHistory, onClick: (DiagnosisHistory) -> Unit
                     color = Color.LightGray
                 )
             }
+            
+            // Download button for history item
+            val context = LocalContext.current
+            IconButton(onClick = { downloadReport(context, diagnosis.id) }) {
+                Icon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = "Descargar PDF",
+                    tint = Color(0xFF0077b6)
+                )
+            }
         }
+    }
+}
+
+fun downloadReport(context: Context, caseId: Int?) {
+    if (caseId == null) {
+        Toast.makeText(context, "ID de caso no disponible", Toast.LENGTH_SHORT).show()
+        return
+    }
+    
+    val url = "${BuildConfig.BASE_URL.removeSuffix("/")}/reporte/$caseId/pdf"
+    
+    try {
+        val request = DownloadManager.Request(Uri.parse(url))
+            .setTitle("Informe Melanoma #$caseId")
+            .setDescription("Descargando informe médico en PDF")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Informe_Melanoma_$caseId.pdf")
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(true)
+
+        val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        downloadManager.enqueue(request)
+        
+        Toast.makeText(context, "Iniciando descarga...", Toast.LENGTH_SHORT).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, "Error al iniciar descarga: ${e.message}", Toast.LENGTH_LONG).show()
     }
 }
 
@@ -1335,6 +1377,21 @@ fun ResultScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
             ) {
                 Text("Realizar Nuevo Análisis", fontSize = 16.sp)
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Export to PDF button
+            val context = LocalContext.current
+            Button(
+                onClick = { downloadReport(context, result.id) },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF455A64)),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Exportar a PDF", fontSize = 16.sp)
             }
             
             Spacer(modifier = Modifier.height(12.dp))

@@ -28,6 +28,7 @@ class MelanomaRepositoryImpl @Inject constructor(
             val response = apiService.uploadImage(body)
             
             val domainResult = PredictionResult(
+                id = response.caseId,
                 prediction = response.prediction,
                 type = response.type,
                 probabilities = response.probabilities,
@@ -110,6 +111,7 @@ class MelanomaRepositoryImpl @Inject constructor(
                 val confidence = bestClass?.value ?: 0.0
 
                 DiagnosisHistory(
+                    id = item.caseId,
                     imagePath = item.imagePath,
                     result = diagnosisName,
                     type = item.type,

@@ -47,6 +47,7 @@ interface ApiService {
 }
 
 data class HistoryItem(
+    @SerializedName("case_id") val caseId: Int,
     @SerializedName("image_path") val imagePath: String,
     val prediction: String,
     val type: String,
@@ -64,6 +65,7 @@ data class ScreeningData(
 )
 
 data class PredictionResponse(
+    @SerializedName("case_id") val caseId: Int,
     val prediction: String,
     val type: String,
     val probabilities: Map<String, Double>,

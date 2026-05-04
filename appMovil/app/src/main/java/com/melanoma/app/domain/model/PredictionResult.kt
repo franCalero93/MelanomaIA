@@ -8,6 +8,7 @@ data class ClinicalScreening(
 )
 
 data class PredictionResult(
+    val id: Int? = null,
     val prediction: String,
     val type: String,
     val probabilities: Map<String, Double>,

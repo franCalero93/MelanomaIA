@@ -1,6 +1,7 @@
 package com.melanoma.app.domain.model
 
 data class DiagnosisHistory(
+    val id: Int? = null,
     val imagePath: String,
     val result: String,
     val type: String,

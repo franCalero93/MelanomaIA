@@ -1,4 +1,7 @@
-from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Form, Depends
+from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Form, Depends, Response
+from fastapi.responses import StreamingResponse
+from fpdf import FPDF
+import io
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -277,18 +280,6 @@ async def predict(
         
         screening_result = clinical_engine.evaluate(base_probs, clinical_data, image_tensor)
 
-        response = {
-            "prediction": screening_result["classification"],
-            "type": screening_result["type"],
-            "probabilities": base_probs,
-            "screening": {
-                "score": screening_result["score"],
-                "flags": screening_result["flags"],
-                "action": screening_result["action"],
-                "is_high_risk": screening_result["is_high_risk"]
-            }
-        }
-
         # Save to DB (Case, Image, InferenceResult)
         try:
             new_case = Case(
@@ -298,6 +289,19 @@ async def predict(
             )
             db.add(new_case)
             db.flush() # Get ID
+
+            response = {
+                "case_id": new_case.id,
+                "prediction": screening_result["classification"],
+                "type": screening_result["type"],
+                "probabilities": base_probs,
+                "screening": {
+                    "score": screening_result["score"],
+                    "flags": screening_result["flags"],
+                    "action": screening_result["action"],
+                    "is_high_risk": screening_result["is_high_risk"]
+                }
+            }
 
             new_image = DbImage(
                 case_id=new_case.id,
@@ -369,6 +373,7 @@ async def get_predictions(
                     continue
 
             output.append({
+                "case_id": case.id,
                 "image_path": image.url,
                 "prediction": prediction_text,
                 "type": res_json.get("type", "Unknown"),
@@ -379,6 +384,102 @@ async def get_predictions(
             })
             
     return output
+
+
+@app.get("/reporte/{case_id}/pdf")
+async def get_pdf_report(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # Fetch case data
+    case = db.get(Case, case_id)
+    if not case or case.user_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Caso no encontrado")
+    
+    inf = case.inference_results[0] if case.inference_results else None
+    if not inf:
+        raise HTTPException(status_code=404, detail="Resultado de inferencia no encontrado")
+    
+    res_json = inf.result_json
+    image = case.images[0] if case.images else None
+    
+    # Create PDF with fpdf2 (supports UTF-8 by default with core fonts if using latin-1 chars, 
+    # but let's be safe and use standard fonts)
+    pdf = FPDF()
+    pdf.add_page()
+    
+    # Title
+    pdf.set_font("helvetica", "B", 16)
+    pdf.cell(0, 10, "Informe de Diagnóstico - Melanoma IA", 0, 1, "C")
+    pdf.ln(10)
+    
+    # Case Info
+    pdf.set_font("helvetica", "B", 12)
+    pdf.cell(0, 10, f"ID del Caso: {case.id}", 0, 1)
+    pdf.set_font("helvetica", "", 12)
+    pdf.cell(0, 10, f"Fecha: {case.created_at.strftime('%d/%m/%Y %H:%M:%S')}", 0, 1)
+    pdf.cell(0, 10, f"Usuario: {current_user.email}", 0, 1)
+    pdf.ln(5)
+    
+    # Prediction Results
+    pdf.set_font("helvetica", "B", 14)
+    pdf.cell(0, 10, "Resultados del Análisis", 0, 1)
+    pdf.set_font("helvetica", "", 12)
+    pdf.cell(0, 10, f"Predicción: {res_json.get('prediction', 'N/A')}", 0, 1)
+    pdf.cell(0, 10, f"Tipo: {res_json.get('type', 'N/A')}", 0, 1)
+    
+    screening = res_json.get("screening", {})
+    pdf.cell(0, 10, f"Nivel de Riesgo: {'Alto' if screening.get('is_high_risk') else 'Bajo'}", 0, 1)
+    pdf.multi_cell(0, 10, f"Acción Recomendada: {screening.get('action', 'N/A')}")
+    
+    # Flags
+    flags = screening.get("flags", [])
+    if flags:
+        pdf.ln(5)
+        pdf.set_font("helvetica", "B", 12)
+        pdf.cell(0, 10, "Factores Detectados:", 0, 1)
+        pdf.set_font("helvetica", "", 12)
+        for flag in flags:
+            pdf.cell(0, 10, f"- {flag}", 0, 1)
+            
+    # Probabilities
+    pdf.ln(5)
+    pdf.set_font("helvetica", "B", 12)
+    pdf.cell(0, 10, "Desglose de Probabilidades:", 0, 1)
+    pdf.set_font("helvetica", "", 10)
+    probs = res_json.get("probabilities", {})
+    for label, prob in sorted(probs.items(), key=lambda x: x[1], reverse=True):
+        pdf.cell(0, 8, f"{label}: {prob*100:.2f}%", 0, 1)
+    
+    # Add Image if exists
+    if image:
+        img_path = image.url.lstrip("/")
+        if os.path.exists(img_path):
+            pdf.ln(10)
+            pdf.set_font("helvetica", "B", 12)
+            pdf.cell(0, 10, "Imagen Analizada:", 0, 1)
+            try:
+                pdf.image(img_path, w=100)
+            except Exception as e:
+                pdf.set_font("helvetica", "I", 10)
+                pdf.cell(0, 10, f"(No se pudo cargar la imagen: {str(e)})", 0, 1)
+    
+    # Footer disclaimer
+    pdf.ln(20)
+    pdf.set_font("helvetica", "I", 8)
+    pdf.multi_cell(0, 5, "AVISO LEGAL: Este informe ha sido generado por una Inteligencia Artificial y tiene carácter meramente informativo. No sustituye la opinión de un médico especialista. Por favor, consulte con su dermatólogo.")
+
+    # Return PDF as StreamingResponse
+    pdf_bytes = pdf.output() # returns bytes in fpdf2
+    
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"attachment; filename=Informe_Melanoma_{case_id}.pdf"
+        }
+    )
 
 
 @app.get("/profile")
