@@ -13,11 +13,14 @@ import torch
 import torch.nn as nn
 from torchvision import models as torchvision_models, transforms
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
-from typing import Optional
+from typing import Optional, List
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 
 # Import Database & Models
 from database import get_db, engine, Base
@@ -60,48 +63,91 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 # =========================
 # PYDANTIC MODELS (Request Bodies)
 # =========================
-# Note: These are for Input Validation
 class UserProfileSchema(BaseModel):
-    # Matches the fields sent by script.js (Datos model)
-    # script.js: profileData = { edad, antecedentes, profesion, cp }
-    # But wait, script.js might be sending fields matching the IDs in HTML?
-    # perfil-del-usuario.html: inputs with names 'edad', 'antecedentes', 'profesion', 'cp'.
-    # script.js line 270: body: JSON.stringify(profileData)
-    # So the JSON keys are 'edad', 'antecedentes', 'profesion', 'cp'.
     edad: Optional[int] = None
-    antecedentes: Optional[str] = None # "si" or "no" in HTML/JS
+    antecedentes: Optional[str] = None
     profesion: Optional[str] = None
     cp: Optional[str] = None
-    # Support for name/surnames if they were to be added back
     name: Optional[str] = None 
    
 class UpdateWeightSchema(BaseModel):
     weight: float
 
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    full_name: str
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+    user: dict
+
+# =========================
+# SECURITY CONFIG
+# =========================
+SECRET_KEY = "SUPER_SECRET_KEY_FOR_MELANOMA_IA" # In production, use env variable
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 1 week
+
+pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login", auto_error=False)
+
+def verify_password(plain_password, hashed_password):
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password):
+    return pwd_context.hash(password)
+
+def create_access_token(data: dict):
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
+
 # =========================
 # DATABASE INIT (Ensuring user 1 exists)
 # =========================
-def get_current_user(db: Session = Depends(get_db)) -> User:
-    try:
-        # Simulating a logged-in user with ID 1
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+    credentials_exception = HTTPException(
+        status_code=401,
+        detail="No se pudo validar las credenciales",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    
+    # Fallback for development if no token is provided
+    if not token:
         user = db.query(User).filter(User.id == 1).first()
         if not user:
-            print("Creando usuario por defecto ID=1...")
             user = User(
                 id=1,
                 email="default@user.com",
-                password_hash="hashed_default",
+                password_hash=get_password_hash("default"),
                 role="user",
-                is_active=True,
-                created_at=datetime.utcnow()
+                is_active=True
             )
             db.add(user)
             db.commit()
             db.refresh(user)
         return user
-    except Exception as e:
-        print(f"Error en get_current_user: {e}")
-        raise HTTPException(status_code=500, detail=f"Error de base de datos al obtener usuario: {e}")
+
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        email: str = payload.get("sub")
+        if email is None:
+            raise credentials_exception
+    except JWTError:
+        raise credentials_exception
+        
+    user = db.query(User).filter(User.email == email).first()
+    if user is None:
+        raise credentials_exception
+    return user
 
 # =========================
 # CLINICAL ENGINE (FROM web -BACK)
@@ -235,6 +281,53 @@ async def root(request: Request):
 @app.get("/{page}.html")
 async def serve_html(request: Request, page: str):
     return templates.TemplateResponse(f"{page}.html", {"request": request})
+
+# =========================
+# AUTH ENDPOINTS
+# =========================
+@app.post("/register")
+async def register(request: RegisterRequest, db: Session = Depends(get_db)):
+    db_user = db.query(User).filter(User.email == request.email).first()
+    if db_user:
+        raise HTTPException(status_code=400, detail="El email ya está registrado")
+    
+    new_user = User(
+        email=request.email,
+        password_hash=get_password_hash(request.password),
+        role="user",
+        is_active=True
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    
+    access_token = create_access_token(data={"sub": new_user.email})
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": str(new_user.id),
+            "email": new_user.email,
+            "full_name": request.full_name
+        }
+    }
+
+@app.post("/login")
+async def login(request: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == request.email).first()
+    if not user or not verify_password(request.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Email o contraseña incorrectos")
+    
+    access_token = create_access_token(data={"sub": user.email})
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": str(user.id),
+            "email": user.email,
+            "full_name": user.email.split("@")[0] # Simple fallback
+        }
+    }
 
 @app.post("/predict")
 async def predict(

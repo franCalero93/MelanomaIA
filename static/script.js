@@ -1,6 +1,15 @@
 
 document.addEventListener('DOMContentLoaded', () => {
     const API_URL = '';
+    const TOKEN_KEY = 'melanoma_token';
+
+    function getAuthHeaders(contentType = 'application/json') {
+        const token = localStorage.getItem(TOKEN_KEY);
+        const headers = {};
+        if (contentType) headers['Content-Type'] = contentType;
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+        return headers;
+    }
 
     // --- Main Application Logic ---
 
@@ -70,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.log('Enviando solicitud de predicción...');
                 const response = await fetch(`${API_URL}/predict`, {
                     method: 'POST',
+                    headers: getAuthHeaders(null), // null for FormData
                     body: formData
                 });
 
@@ -134,7 +144,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             console.log('Cargando historial...');
-            const response = await fetch(`${API_URL}/predictions`);
+            const response = await fetch(`${API_URL}/predictions`, {
+                headers: getAuthHeaders()
+            });
 
             if (!response.ok) throw new Error('Error al cargar el historial');
 
@@ -184,7 +196,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!profileForm) return;
 
         try {
-            const response = await fetch(`${API_URL}/profile`);
+            const response = await fetch(`${API_URL}/profile`, {
+                headers: getAuthHeaders()
+            });
 
             if (!response.ok) throw new Error('Error al cargar el perfil');
 
@@ -275,7 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const response = await fetch(`${API_URL}/profile`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAuthHeaders(),
                     body: JSON.stringify(profileData)
                 });
 
@@ -307,7 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const response = await fetch(`${API_URL}/profile/weight`, {
                     method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: getAuthHeaders(),
                     body: JSON.stringify({ weight })
                 });
 
@@ -334,6 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
         logoutBtn.addEventListener('click', () => {
+            localStorage.removeItem(TOKEN_KEY);
             window.location.href = 'index.html';
         });
     }
@@ -345,9 +360,57 @@ document.addEventListener('DOMContentLoaded', () => {
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            // Since we don't have a real backend check for this specific demo/onboarding, 
-            // we'll proceed directly to consentimiento.html
-            window.location.href = 'consentimiento.html';
+            const email = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const response = await fetch(`${API_URL}/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Login fallido');
+                }
+
+                const data = await response.json();
+                localStorage.setItem(TOKEN_KEY, data.access_token);
+                window.location.href = 'consentimiento.html';
+            } catch (error) {
+                alert(error.message);
+            }
+        });
+    }
+
+    // Register Form Handler
+    const registerForm = document.getElementById('registerForm');
+    if (registerForm) {
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('registerEmail').value;
+            const password = document.getElementById('registerPassword').value;
+            const fullName = document.getElementById('registerFullName')?.value || email.split('@')[0];
+
+            try {
+                const response = await fetch(`${API_URL}/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password, full_name: fullName })
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Registro fallido');
+                }
+
+                const data = await response.json();
+                localStorage.setItem(TOKEN_KEY, data.access_token);
+                window.location.href = 'consentimiento.html';
+            } catch (error) {
+                alert(error.message);
+            }
         });
     }
 });

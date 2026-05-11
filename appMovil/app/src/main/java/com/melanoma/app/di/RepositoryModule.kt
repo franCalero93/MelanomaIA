@@ -9,6 +9,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
+import com.melanoma.app.core.utils.TokenManager
+
 @Module
 @InstallIn(SingletonComponent::class)
 object RepositoryModule {
@@ -16,8 +18,9 @@ object RepositoryModule {
     @Provides
     @Singleton
     fun provideMelanomaRepository(
-        apiService: ApiService
+        apiService: ApiService,
+        tokenManager: TokenManager
     ): MelanomaRepository {
-        return MelanomaRepositoryImpl(apiService)
+        return MelanomaRepositoryImpl(apiService, tokenManager)
     }
 }

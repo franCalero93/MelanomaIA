@@ -12,12 +12,16 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
 import javax.inject.Inject
+import com.melanoma.app.core.utils.TokenManager
+import com.melanoma.app.data.remote.LoginRequest
+import com.melanoma.app.data.remote.RegisterRequest
 
 import com.melanoma.app.domain.model.ClinicalScreening
 import com.melanoma.app.domain.model.PredictionResult
 
 class MelanomaRepositoryImpl @Inject constructor(
-    private val apiService: ApiService
+    private val apiService: ApiService,
+    private val tokenManager: TokenManager
 ) : MelanomaRepository {
     
     override suspend fun predictMelanoma(imageFile: File): Result<PredictionResult> {
@@ -47,20 +51,41 @@ class MelanomaRepositoryImpl @Inject constructor(
     }
 
     override suspend fun login(email: String, password: String): Result<User> {
-        return if (email == "tecnico" && password == "melanoma2026") {
+        return try {
+            val response = apiService.login(LoginRequest(email, password))
+            
+            // Persist session
+            tokenManager.saveToken(response.accessToken)
+            tokenManager.saveUserId(response.user.id)
+            
             Result.success(User(
-                id = "1",
-                email = "tecnico",
-                fullName = "Usuario Técnico"
+                id = response.user.id,
+                email = response.user.email,
+                fullName = response.user.fullName,
+                token = response.accessToken
             ))
-        } else {
-            Result.failure(Exception("Credenciales incorrectas (demo)"))
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
     override suspend fun register(email: String, password: String, fullName: String): Result<User> {
-        // Registration not supported in demo mode
-        return Result.failure(Exception("Registro no disponible en modo demo"))
+        return try {
+            val response = apiService.register(RegisterRequest(email, password, fullName))
+            
+            // Persist session
+            tokenManager.saveToken(response.accessToken)
+            tokenManager.saveUserId(response.user.id)
+            
+            Result.success(User(
+                id = response.user.id,
+                email = response.user.email,
+                fullName = response.user.fullName,
+                token = response.accessToken
+            ))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     override suspend fun getProfile(): Result<UserProfile> {
