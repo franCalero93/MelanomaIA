@@ -56,6 +56,9 @@ import com.melanoma.app.presentation.theme.MelanomaAppTheme
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import coil.request.ImageRequest
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.melanoma.app.R
 import com.melanoma.app.BuildConfig
 import android.app.DownloadManager
 import android.content.Context
@@ -95,7 +98,7 @@ fun MainApp(viewModel: AuthViewModel = viewModel()) {
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(0xFFF0F4F8)
+        color = MaterialTheme.colorScheme.background
     ) {
         when (currentScreen) {
             AppScreen.LOGIN -> LoginScreen(
@@ -207,17 +210,23 @@ fun LoginScreen(
         Card(
             modifier = Modifier.fillMaxWidth(0.9f),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // Logo en la parte superior
+                Image(
+                    painter = painterResource(id = R.drawable.logo_medac),
+                    contentDescription = "Logo MEDAC",
+                    modifier = Modifier.size(120.dp).padding(bottom = 16.dp)
+                )
+
                 Text(
                     text = "Iniciar Sesión",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF002b45),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(bottom = 24.dp)
                 )
 
@@ -270,7 +279,7 @@ fun LoginScreen(
                 Button(
                     onClick = { viewModel.login(email, password) },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     enabled = authState !is AuthState.Loading
                 ) {
                     if (authState is AuthState.Loading) {
@@ -280,11 +289,13 @@ fun LoginScreen(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(24.dp))
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(text = "¿No tienes cuenta? ", fontSize = 14.sp)
                     Text(
                         text = "Regístrate aquí",
-                        color = Color(0xFF0077b6),
+                        color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         modifier = Modifier.clickable { onNavigateToRegister() }
@@ -333,7 +344,7 @@ fun RegisterScreen(
         Card(
             modifier = Modifier.fillMaxWidth(0.9f),
             shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
@@ -450,9 +461,9 @@ fun ConsentScreen(onAccept: () -> Unit, onBack: () -> Unit) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF002b45),
-                    titleContentColor = Color.White,
-                    navigationIconContentColor = Color(0xFF90caf9)
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
             )
         },
@@ -462,7 +473,7 @@ fun ConsentScreen(onAccept: () -> Unit, onBack: () -> Unit) {
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xFF002b45), Color(0xFF003a5c))
+                            listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = 0.8f))
                         )
                     )
                     .padding(horizontal = 24.dp, vertical = 12.dp)
@@ -643,9 +654,9 @@ fun DashboardScreen(
         ) {
             Text(
                 text = "Bienvenido",
+                style = MaterialTheme.typography.titleLarge,
                 fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF002b45)
+                color = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -659,7 +670,7 @@ fun DashboardScreen(
             Button(
                 onClick = onNavigateToDiagnostic,
                 modifier = Modifier.fillMaxWidth().height(60.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
             ) {
                 Text("Diagnóstico del lunar", fontSize = 18.sp)
             }
@@ -670,7 +681,7 @@ fun DashboardScreen(
                 onClick = onNavigateToHistory,
                 modifier = Modifier.fillMaxWidth().height(60.dp)
             ) {
-                Text("Historial de Diagnósticos", fontSize = 18.sp, color = Color(0xFF002b45))
+                Text("Historial de Diagnósticos", fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -1107,7 +1118,7 @@ fun ProfileScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(Modifier.padding(20.dp)) {
@@ -1312,7 +1323,7 @@ fun ResultScreen(
             // Probability Bars
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, Color.LightGray.copy(alpha = 0.5f))
             ) {
@@ -1374,7 +1385,7 @@ fun ResultScreen(
             Button(
                 onClick = onNewScan,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0077b6))
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
             ) {
                 Text("Realizar Nuevo Análisis", fontSize = 16.sp)
             }

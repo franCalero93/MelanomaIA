@@ -1,5 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-
-    <style name="Theme.MelanomaApp" parent="android:Theme.Material.Light.NoActionBar" />
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.MelanomaApp" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor">#003594</item>
+    </style>
 </resources>

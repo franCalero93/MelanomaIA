@@ -82,22 +82,26 @@ class UpdateWeightSchema(BaseModel):
 # DATABASE INIT (Ensuring user 1 exists)
 # =========================
 def get_current_user(db: Session = Depends(get_db)) -> User:
-    # Simulating a logged-in user with ID 1
-    user = db.get(User, 1)
-    if not user:
-        # Create default user if not exists
-        user = User(
-            id=1,
-            email="default@user.com",
-            password_hash="hashed_default",
-            role="user",
-            is_active=True,
-            created_at=datetime.utcnow()
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    return user
+    try:
+        # Simulating a logged-in user with ID 1
+        user = db.query(User).filter(User.id == 1).first()
+        if not user:
+            print("Creando usuario por defecto ID=1...")
+            user = User(
+                id=1,
+                email="default@user.com",
+                password_hash="hashed_default",
+                role="user",
+                is_active=True,
+                created_at=datetime.utcnow()
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        return user
+    except Exception as e:
+        print(f"Error en get_current_user: {e}")
+        raise HTTPException(status_code=500, detail=f"Error de base de datos al obtener usuario: {e}")
 
 # =========================
 # CLINICAL ENGINE (FROM web -BACK)
@@ -235,13 +239,26 @@ async def serve_html(request: Request, page: str):
 @app.post("/predict")
 async def predict(
     file: UploadFile = File(...),
-    age: Optional[int] = Form(None),
-    history_melanoma: bool = Form(False),
-    recent_changes: bool = Form(False),
+    age: Optional[str] = Form(None),
+    history_melanoma: Optional[str] = Form("false"),
+    recent_changes: Optional[str] = Form("false"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    print(f"--- Nueva solicitud de predicción recibida ---")
+    print(f"Archivo: {file.filename}, Edad (raw): {age}, Historial (raw): {history_melanoma}")
+    
+    # Manual conversion to be safer
+    try:
+        final_age = int(age) if age and str(age).isdigit() else None
+        final_history = True if str(history_melanoma).lower() in ["true", "1", "si", "yes", "on"] else False
+        final_recent = True if str(recent_changes).lower() in ["true", "1", "si", "yes", "on"] else False
+    except Exception as conv_err:
+        print(f"Error en conversión de datos: {conv_err}")
+        final_age, final_history, final_recent = None, False, False
+
     if model is None:
+        print("Error: El modelo no está cargado.")
         raise HTTPException(status_code=503, detail="Modelo de machine learning no disponible")
 
     try:
@@ -273,9 +290,9 @@ async def predict(
 
         # Clinical Analysis
         clinical_data = {
-            "age": age,
-            "history_melanoma": history_melanoma,
-            "recent_changes": recent_changes
+            "age": final_age,
+            "history_melanoma": final_history,
+            "recent_changes": final_recent
         }
         
         screening_result = clinical_engine.evaluate(base_probs, clinical_data, image_tensor)
