@@ -1,14 +1,122 @@
 
-document.addEventListener('DOMContentLoaded', () => {
-    const API_URL = '';
-    const TOKEN_KEY = 'melanoma_token';
+const API_URL = '';
 
-    function getAuthHeaders(contentType = 'application/json') {
-        const token = localStorage.getItem(TOKEN_KEY);
-        const headers = {};
-        if (contentType) headers['Content-Type'] = contentType;
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-        return headers;
+function requireAuth() {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        window.location.href = 'index.html';
+    }
+}
+
+function authHeaders() {
+    const token = localStorage.getItem('token');
+    return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
+
+async function fetchWithAuth(url, options = {}) {
+    const token = localStorage.getItem('token');
+    
+    const headers = {
+        ...options.headers,
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+    };
+    
+    let response = await fetch(url, { ...options, headers });
+    
+    if (response.status === 401) {
+        console.log('Token expirado, intentando refresh...');
+        
+        const refreshResponse = await fetch(`${API_URL}/auth/refresh`, {
+            method: 'POST'
+        });
+        
+        if (refreshResponse.ok) {
+            const data = await refreshResponse.json();
+            localStorage.setItem('token', data.access_token);
+            console.log('Token renovado, reintentando petición...');
+            
+            const newHeaders = {
+                ...options.headers,
+                'Authorization': `Bearer ${data.access_token}`
+            };
+            
+            response = await fetch(url, { ...options, headers: newHeaders });
+        } else {
+            console.log('Refresh falló, redirigiendo a login');
+            localStorage.removeItem('token');
+            window.location.href = 'index.html';
+        }
+    }
+    
+    return response;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    // --- Auth Functions ---
+    let currentUser = null;
+
+    // Functions moved outside: requireAuth, authHeaders, fetchWithAuth
+
+    async function register(email, username, password) {
+        const submitBtn = document.getElementById('submitBtn');
+        
+        submitBtn.textContent = "Cargando...";
+        submitBtn.disabled = true;
+        
+        try {
+            const formData = new FormData();
+            formData.append("email", email);
+            formData.append("username", username);
+            formData.append("password", password);
+            
+            const response = await fetch(`${API_URL}/register`, {
+                method: "POST",
+                body: formData
+            });
+            
+            if (response.ok) {
+                alert("Registro exitoso. Ahora puedes iniciar sesion.");
+                window.location.href = "index.html";
+            } else {
+                const error = await response.json();
+                alert("Error: " + error.detail);
+            }
+        } catch (error) {
+            alert("Error de conexion");
+        } finally {
+            submitBtn.textContent = "Registrarse";
+            submitBtn.disabled = false;
+        }
+    }
+
+    async function login(email, password) {
+        const submitBtn = document.getElementById('submitBtn');
+        
+        submitBtn.textContent = "Cargando...";
+        submitBtn.disabled = true;
+        
+        try {
+            const response = await fetch(`${API_URL}/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, password })
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                localStorage.setItem("token", data.access_token);
+                localStorage.setItem("user_id", data.user_id);
+                
+                window.location.href = "consentimiento.html";
+            } else {
+                alert("Email o contraseña incorrectos");
+            }
+        } catch (error) {
+            alert("Error de conexion");
+        } finally {
+            submitBtn.textContent = "Iniciar Sesion";
+            submitBtn.disabled = false;
+        }
     }
 
     // --- Main Application Logic ---
@@ -77,9 +185,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
             try {
                 console.log('Enviando solicitud de predicción...');
-                const response = await fetch(`${API_URL}/predict`, {
+                const response = await fetchWithAuth(`${API_URL}/predict`, {
                     method: 'POST',
-                    headers: getAuthHeaders(null), // null for FormData
                     body: formData
                 });
 
@@ -89,6 +196,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 const data = await response.json();
+                lastPredictedCaseId = data.case_id;
+                
                 // Análisis de riesgo: Si es Maligno O si tiene >20% de probabilidad de algún tipo Maligno
                 let isHighRisk = false;
                 if (data.type === 'Maligno') {
@@ -129,7 +238,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     return `<li style="${style}">${key}: ${value.toFixed(2)}%</li>`;
                 }).join('')}
                     </ul>
+                    
+                    <div class="disclaimer-box" style="background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 5px; margin-top: 15px; font-size: 0.9em;">
+                        <strong>Aviso:</strong> Este resultado es generado por inteligencia artificial y NO constituye un diagnóstico médico definitivo. 
+                        Por favor, consulte con un profesional de la salud.
+                    </div>
                 `;
+                
+                const reportButton = document.getElementById('reportButton');
+                if (reportButton) {
+                    reportButton.style.display = 'block';
+                    reportButton.innerHTML = `
+                        <button class="btn btn-primary" onclick="downloadReport(${lastPredictedCaseId})" style="width: 100%;">
+                            Descargar Informe PDF
+                        </button>
+                    `;
+                }
             } catch (error) {
                 console.error('Error al realizar la predicción:', error);
                 result.innerHTML = `<p>Error: ${error.message}</p>`;
@@ -144,13 +268,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             console.log('Cargando historial...');
-            const response = await fetch(`${API_URL}/predictions`, {
-                headers: getAuthHeaders()
-            });
+            const response = await fetchWithAuth(`${API_URL}/predictions`);
 
             if (!response.ok) throw new Error('Error al cargar el historial');
 
             const predictions = await response.json();
+            
+            if (!predictions || predictions.length === 0) {
+                historyList.innerHTML = '<p style="text-align:center; color:#666; padding:20px;">No hay diagnósticos guardados. Realiza tu primer diagnóstico.</p>';
+                return;
+            }
+            
             historyList.innerHTML = predictions.map(pred => {
                 let isHighRisk = false;
                 if (pred.type === 'Maligno') {
@@ -175,6 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <p><strong>Predicción:</strong> ${pred.prediction} (${pred.type})</p>
                     ${recommendation}
                     <p><strong>Fecha:</strong> ${new Date(pred.created_at).toLocaleString()}</p>
+                    ${pred.report_created_at ? `<p><strong>Informe generado:</strong> ${new Date(pred.report_created_at).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })}</p>` : ''}
                     <p><strong>Probabilidades:</strong></p>
                     <ul>
                         ${Object.entries(pred.probabilities).map(([key, value]) => {
@@ -183,6 +312,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     return `<li style="${style}">${key}: ${value.toFixed(2)}%</li>`
                 }).join('')}
                     </ul>
+                    <button class="btn btn-primary" onclick="downloadReport(${pred.case_id})" style="margin-top: 10px; margin-right: 10px;">
+                        Descargar Informe PDF
+                    </button>
+                    ${pred.has_report ? `<button class="btn" onclick="viewReport(${pred.case_id})" style="margin-top: 10px; background-color: #00a89c; color: white;">
+                        Ver Informe Guardado
+                    </button>` : ''}
                 </div>
             `}).join('');
         } catch (error) {
@@ -196,9 +331,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!profileForm) return;
 
         try {
-            const response = await fetch(`${API_URL}/profile`, {
-                headers: getAuthHeaders()
-            });
+            const response = await fetchWithAuth(`${API_URL}/profile`);
 
             if (!response.ok) throw new Error('Error al cargar el perfil');
 
@@ -287,9 +420,9 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             try {
-                const response = await fetch(`${API_URL}/profile`, {
+                const response = await fetchWithAuth(`${API_URL}/profile`, {
                     method: 'POST',
-                    headers: getAuthHeaders(),
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(profileData)
                 });
 
@@ -319,9 +452,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             try {
-                const response = await fetch(`${API_URL}/profile/weight`, {
+                const response = await fetchWithAuth(`${API_URL}/profile/weight`, {
                     method: 'PATCH',
-                    headers: getAuthHeaders(),
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ weight })
                 });
 
@@ -347,72 +480,109 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
-        logoutBtn.addEventListener('click', () => {
-            localStorage.removeItem(TOKEN_KEY);
+        logoutBtn.addEventListener('click', async () => {
+            const token = localStorage.getItem('token');
+            if (token) {
+                try {
+                    await fetchWithAuth(`${API_URL}/logout`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ cleanup: true })
+                    });
+                } catch (e) {
+                    // Ignore errors during logout
+                }
+            }
+            localStorage.removeItem('token');
+            localStorage.removeItem('user_id');
             window.location.href = 'index.html';
         });
     }
 
+    // --- Report Download ---
+    let lastPredictedCaseId = null;
+
+    async function downloadReport(caseId) {
+        try {
+            const response = await fetchWithAuth(`${API_URL}/reports/${caseId}/pdf?regenerate=true`);
+            if (!response.ok) {
+                throw new Error('Error al generar el informe');
+            }
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Informe_Melanoma_${caseId}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error('Error al descargar el informe:', error);
+            alert('Error al descargar el informe. Por favor, inténtelo de nuevo.');
+        }
+    }
+
+    window.downloadReport = downloadReport;
+
+    async function viewReport(caseId) {
+        try {
+            const response = await fetchWithAuth(`${API_URL}/reports/${caseId}/pdf/view`);
+            if (!response.ok) {
+                const error = await response.json();
+                alert(error.detail || 'Error al ver el informe');
+                return;
+            }
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            window.open(url, '_blank');
+        } catch (error) {
+            console.error('Error al ver el informe:', error);
+            alert('Error al ver el informe. Por favor, inténtelo de nuevo.');
+        }
+    }
+
+    window.viewReport = viewReport;
+
     // --- Onboarding Flow ---
 
-    // Login Form Handler (PASO 1)
+    // Login Form Handler
     const loginForm = document.getElementById('loginForm');
-    if (loginForm) {
+    const loginSubmitBtn = document.getElementById('submitBtn');
+    if (loginForm && loginSubmitBtn) {
+        loginForm.addEventListener('input', () => {
+            loginSubmitBtn.disabled = !loginForm.checkValidity();
+        });
+        
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const email = document.getElementById('username').value;
+            const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
-
-            try {
-                const response = await fetch(`${API_URL}/login`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password })
-                });
-
-                if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.detail || 'Login fallido');
-                }
-
-                const data = await response.json();
-                localStorage.setItem(TOKEN_KEY, data.access_token);
-                window.location.href = 'consentimiento.html';
-            } catch (error) {
-                alert(error.message);
-            }
+            await login(email, password);
         });
     }
 
     // Register Form Handler
     const registerForm = document.getElementById('registerForm');
-    if (registerForm) {
+    const registerSubmitBtn = document.getElementById('submitBtn');
+    if (registerForm && registerSubmitBtn) {
+        registerForm.addEventListener('input', () => {
+            registerSubmitBtn.disabled = !registerForm.checkValidity();
+        });
+        
         registerForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const email = document.getElementById('registerEmail').value;
-            const password = document.getElementById('registerPassword').value;
-            const fullName = document.getElementById('registerFullName')?.value || email.split('@')[0];
-
-            try {
-                const response = await fetch(`${API_URL}/register`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password, full_name: fullName })
-                });
-
-                if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.detail || 'Registro fallido');
-                }
-
-                const data = await response.json();
-                localStorage.setItem(TOKEN_KEY, data.access_token);
-                window.location.href = 'consentimiento.html';
-            } catch (error) {
-                alert(error.message);
+            const email = document.getElementById('email').value;
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const confirmPassword = document.getElementById('confirmPassword').value;
+            
+            if (password !== confirmPassword) {
+                alert("Las contrasenas no coinciden");
+                return;
             }
+            
+            await register(email, username, password);
         });
     }
 });
-
-

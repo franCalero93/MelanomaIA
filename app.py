@@ -1,8 +1,5 @@
 from fastapi import FastAPI, File, UploadFile, HTTPException, Request, Form, Depends, Response
-from fastapi.responses import StreamingResponse
-from fpdf import FPDF
-import io
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -13,23 +10,25 @@ import torch
 import torch.nn as nn
 from torchvision import models as torchvision_models, transforms
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 import json
 from typing import Optional, List
 from sqlalchemy.orm import Session
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+
+# Custom modules from Diego's branch
+from generate_report import generate_report
+from middleware import AuthMiddleware
 
 # Import Database & Models
 from database import get_db, engine, Base
-from models import User, Case, Image as DbImage, InferenceResult, Datos, users_role_enum
+from models import User, Case, Image as DbImage, InferenceResult, Datos, users_role_enum, Report
 
 # Ensure tables are created
 Base.metadata.create_all(bind=engine)
-
-import models # Import all models to ensure they are registered
 
 app = FastAPI()
 
@@ -44,10 +43,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Authentication Middleware from Diego
+app.add_middleware(AuthMiddleware)
+
 # =========================
 # STATIC FILES & TEMPLATES
 # =========================
 app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 templates = Jinja2Templates(directory="templates")
 
 # =========================
@@ -57,18 +60,77 @@ UPLOAD_DIR = "uploads"
 if not os.path.exists(UPLOAD_DIR):
     os.makedirs(UPLOAD_DIR)
 
-# Mount uploads dir to serve images
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+SECRET_KEY = os.getenv("SECRET_KEY", "SUPER_SECRET_KEY_FOR_MELANOMA_IA")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 1 week
+REFRESH_TOKEN_EXPIRE_DAYS = 7
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def get_password_hash(password: str) -> str:
+    return pwd_context.hash(password)
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def create_access_token(data: dict) -> str:
+    to_encode = data.copy()
+    expire = datetime.now(ZoneInfo("Europe/Madrid")) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire, "type": "access"})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+def create_refresh_token(data: dict) -> str:
+    to_encode = data.copy()
+    expire = datetime.now(ZoneInfo("Europe/Madrid")) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    to_encode.update({"exp": expire, "type": "refresh"})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 # =========================
-# PYDANTIC MODELS (Request Bodies)
+# AUTH DEPENDENCY
+# =========================
+async def get_current_user_from_token(request: Request, db: Session = Depends(get_db)) -> User:
+    auth_header = request.headers.get("Authorization")
+    token = None
+    
+    if auth_header and auth_header.startswith("Bearer "):
+        token = auth_header.replace("Bearer ", "")
+    else:
+        token = request.cookies.get("access_token")
+    
+    if not token:
+        # Fallback for development if no user exists and no token
+        user = db.query(User).filter(User.id == 1).first()
+        if user: return user
+        raise HTTPException(status_code=401, detail="No autorizado")
+    
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id_str = payload.get("sub")
+        if not user_id_str:
+            raise HTTPException(status_code=401, detail="Token invalido")
+        
+        user_id = int(user_id_str)
+        user = db.get(User, user_id)
+        
+        if not user or not user.is_active:
+            raise HTTPException(status_code=401, detail="Usuario invalido")
+        
+        return user
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Token invalido")
+
+# =========================
+# PYDANTIC MODELS
 # =========================
 class UserProfileSchema(BaseModel):
     edad: Optional[int] = None
     antecedentes: Optional[str] = None
     profesion: Optional[str] = None
     cp: Optional[str] = None
-    name: Optional[str] = None 
+    name: Optional[str] = None
+    first_surname: Optional[str] = None
+    second_surname: Optional[str] = None
+    birth_date: Optional[str] = None
    
 class UpdateWeightSchema(BaseModel):
     weight: float
@@ -79,78 +141,11 @@ class LoginRequest(BaseModel):
 
 class RegisterRequest(BaseModel):
     email: str
+    username: str
     password: str
-    full_name: str
-
-class Token(BaseModel):
-    access_token: str
-    token_type: str
-    user: dict
 
 # =========================
-# SECURITY CONFIG
-# =========================
-SECRET_KEY = "SUPER_SECRET_KEY_FOR_MELANOMA_IA" # In production, use env variable
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 1 week
-
-pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login", auto_error=False)
-
-def verify_password(plain_password, hashed_password):
-    return pwd_context.verify(plain_password, hashed_password)
-
-def get_password_hash(password):
-    return pwd_context.hash(password)
-
-def create_access_token(data: dict):
-    to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
-
-# =========================
-# DATABASE INIT (Ensuring user 1 exists)
-# =========================
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
-    credentials_exception = HTTPException(
-        status_code=401,
-        detail="No se pudo validar las credenciales",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    
-    # Fallback for development if no token is provided
-    if not token:
-        user = db.query(User).filter(User.id == 1).first()
-        if not user:
-            user = User(
-                id=1,
-                email="default@user.com",
-                password_hash=get_password_hash("default"),
-                role="user",
-                is_active=True
-            )
-            db.add(user)
-            db.commit()
-            db.refresh(user)
-        return user
-
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
-        
-    user = db.query(User).filter(User.email == email).first()
-    if user is None:
-        raise credentials_exception
-    return user
-
-# =========================
-# CLINICAL ENGINE (FROM web -BACK)
+# CLINICAL ENGINE
 # =========================
 label_map = {
     0: {"name": "Nevus", "type": "Benigno"},
@@ -193,7 +188,6 @@ class ClinicalEngine:
 
         clinical_boost = 0.0
         age = clinical_data.get('age')
-        # Handle 'edad' from form (might be int or str)
         if age:
              try:
                  if int(age) > 50: clinical_boost += 0.10
@@ -248,28 +242,43 @@ try:
     model = torchvision_models.resnet18(weights=None)
     num_ftrs = model.fc.in_features
     model.fc = nn.Linear(num_ftrs, 8)
-    # Load model from current directory
-    model.load_state_dict(torch.load("model/bcn20000_model_8classes.pth", map_location=device))
+    model_path = "model/bcn20000_model_8classes.pth"
+    if not os.path.exists(model_path): model_path = "bcn20000_model_8classes.pth"
+    model.load_state_dict(torch.load(model_path, map_location=device))
     model = model.to(device)
     model.eval()
     print("Modelo PyTorch cargado correctamente.")
 except Exception as e:
+    model = None
     print(f"Error al cargar el modelo PyTorch: {str(e)}")
-    try:
-         # Try loading from root if not in model/
-         model.load_state_dict(torch.load("bcn20000_model_8classes.pth", map_location=device))
-         model = model.to(device)
-         model.eval()
-         print("Modelo PyTorch cargado correctamente (desde root).")
-    except:
-        model = None
-        print("Fallo total carga modelo.")
 
 transform = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.ToTensor(),
     transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
 ])
+
+# Skin Filter from Diego
+try:
+    filtro_piel = torchvision_models.resnet18(weights=None)
+    filtro_piel.fc = nn.Linear(filtro_piel.fc.in_features, 2)
+    filtro_piel_path = "model/filtro_piel_modelo.pth"
+    if not os.path.exists(filtro_piel_path): filtro_piel_path = "filtro_piel_modelo.pth"
+    filtro_piel.load_state_dict(torch.load(filtro_piel_path, map_location=device))
+    filtro_piel = filtro_piel.to(device)
+    filtro_piel.eval()
+    print("Filtro de validación de piel cargado correctamente.")
+except Exception as e:
+    filtro_piel = None
+    print(f"Error al cargar el filtro de piel: {str(e)}")
+
+def verificar_piel(image_tensor):
+    if filtro_piel is None: return True
+    with torch.no_grad():
+        outputs = filtro_piel(image_tensor)
+        probabilities = torch.softmax(outputs, dim=1)
+        prob_piel = probabilities[0][1].item()
+        return prob_piel > 0.95
 
 # =========================
 # ROUTES
@@ -280,54 +289,92 @@ async def root(request: Request):
 
 @app.get("/{page}.html")
 async def serve_html(request: Request, page: str):
-    return templates.TemplateResponse(f"{page}.html", {"request": request})
+    try:
+        return templates.TemplateResponse(f"{page}.html", {"request": request})
+    except:
+        raise HTTPException(status_code=404, detail="Página no encontrada")
 
 # =========================
 # AUTH ENDPOINTS
 # =========================
 @app.post("/register")
-async def register(request: RegisterRequest, db: Session = Depends(get_db)):
-    db_user = db.query(User).filter(User.email == request.email).first()
-    if db_user:
-        raise HTTPException(status_code=400, detail="El email ya está registrado")
+async def register(
+    email: str = Form(None),
+    username: str = Form(None),
+    password: str = Form(None),
+    data: Optional[RegisterRequest] = None, # Support both Form and JSON
+    db: Session = Depends(get_db)
+):
+    if data:
+        email, username, password = data.email, data.username, data.password
+        
+    existing_user = db.query(User).filter((User.email == email) | (User.username == username)).first()
+    if existing_user:
+        raise HTTPException(status_code=400, detail="El email o nombre de usuario ya está registrado")
     
     new_user = User(
-        email=request.email,
-        password_hash=get_password_hash(request.password),
+        email=email,
+        username=username,
+        password_hash=get_password_hash(password),
         role="user",
-        is_active=True
+        is_active=True,
+        created_at=datetime.now(ZoneInfo("Europe/Madrid"))
     )
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
     
-    access_token = create_access_token(data={"sub": new_user.email})
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "user": {
-            "id": str(new_user.id),
-            "email": new_user.email,
-            "full_name": request.full_name
-        }
-    }
+    return {"message": "Usuario creado exitosamente", "user_id": new_user.id}
 
 @app.post("/login")
-async def login(request: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == request.email).first()
-    if not user or not verify_password(request.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Email o contraseña incorrectos")
+async def login(request: LoginRequest, response: Response, db: Session = Depends(get_db)):
+    user = db.query(User).filter(
+        (User.email == request.email) | (func.lower(User.username) == request.email.lower())
+    ).first()
     
-    access_token = create_access_token(data={"sub": user.email})
+    if not user or not verify_password(request.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Credenciales incorrectas")
+    
+    user.last_login = datetime.now(ZoneInfo("Europe/Madrid"))
+    db.commit()
+    
+    access_token = create_access_token(data={"sub": str(user.id), "email": user.email})
+    refresh_token = create_refresh_token(data={"sub": str(user.id), "email": user.email})
+    
+    response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, max_age=60*60*24*7)
+    response.set_cookie(key="access_token", value=access_token, httponly=True, max_age=60*60*24)
+    
     return {
         "access_token": access_token,
         "token_type": "bearer",
-        "user": {
-            "id": str(user.id),
-            "email": user.email,
-            "full_name": user.email.split("@")[0] # Simple fallback
-        }
+        "user_id": user.id,
+        "email": user.email,
+        "consent_accepted": user.consent_accepted
     }
+
+@app.post("/logout")
+async def logout(
+    cleanup: bool = True,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user_from_token),
+    response: Response = None
+):
+    current_user.last_logout = datetime.now(ZoneInfo("Europe/Madrid"))
+    db.commit()
+    
+    if response:
+        response.set_cookie(key="access_token", value="", max_age=0)
+        response.set_cookie(key="refresh_token", value="", max_age=0)
+    
+    if cleanup:
+        images = db.query(DbImage).all()
+        valid_urls = {img.url for img in images}
+        for filename in os.listdir(UPLOAD_DIR):
+            if f"/uploads/{filename}" not in valid_urls:
+                try: os.remove(os.path.join(UPLOAD_DIR, filename))
+                except: pass
+    
+    return {"message": "Sesion cerrada exitosamente"}
 
 @app.post("/predict")
 async def predict(
@@ -336,327 +383,142 @@ async def predict(
     history_melanoma: Optional[str] = Form("false"),
     recent_changes: Optional[str] = Form("false"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user_from_token)
 ):
-    print(f"--- Nueva solicitud de predicción recibida ---")
-    print(f"Archivo: {file.filename}, Edad (raw): {age}, Historial (raw): {history_melanoma}")
-    
-    # Manual conversion to be safer
-    try:
-        final_age = int(age) if age and str(age).isdigit() else None
-        final_history = True if str(history_melanoma).lower() in ["true", "1", "si", "yes", "on"] else False
-        final_recent = True if str(recent_changes).lower() in ["true", "1", "si", "yes", "on"] else False
-    except Exception as conv_err:
-        print(f"Error en conversión de datos: {conv_err}")
-        final_age, final_history, final_recent = None, False, False
-
-    if model is None:
-        print("Error: El modelo no está cargado.")
-        raise HTTPException(status_code=503, detail="Modelo de machine learning no disponible")
+    if model is None: raise HTTPException(status_code=503, detail="Modelo no disponible")
 
     try:
         contents = await file.read()
-        
-        # Save image to file system
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        safe_name = (file.filename or "image").replace("/", "_").replace("\\", "_")
-        image_filename = f"{current_user.id}_{timestamp}_{safe_name}"
+        timestamp = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%Y%m%d_%H%M%S")
+        image_filename = f"{current_user.id}_{timestamp}_{file.filename}"
         image_path = os.path.join(UPLOAD_DIR, image_filename)
         
-        with open(image_path, "wb") as f:
-            f.write(contents)
+        with open(image_path, "wb") as f: f.write(contents)
 
-        # Preprocess
         image = Image.open(io.BytesIO(contents)).convert("RGB")
         image_tensor = transform(image).unsqueeze(0).to(device)
 
-        # Inference
+        if not verificar_piel(image_tensor):
+            os.remove(image_path)
+            raise HTTPException(status_code=400, detail="La imagen no parece ser de piel.")
+
         with torch.no_grad():
             outputs = model(image_tensor)
-            probabilities = torch.softmax(outputs, dim=1)
-            probs_np = probabilities[0].cpu().numpy()
+            probs = torch.softmax(outputs, dim=1)[0].cpu().numpy()
 
-        base_probs = {
-            f"{label_map[i]['name']} ({label_map[i]['type']})": float(probs_np[i]) 
-            for i in range(len(label_map))
-        }
-
-        # Clinical Analysis
-        clinical_data = {
-            "age": final_age,
-            "history_melanoma": final_history,
-            "recent_changes": final_recent
-        }
+        base_probs = {f"{label_map[i]['name']} ({label_map[i]['type']})": float(probs[i]) for i in range(8)}
         
-        screening_result = clinical_engine.evaluate(base_probs, clinical_data, image_tensor)
+        final_age = int(age) if age and age.isdigit() else None
+        final_history = str(history_melanoma).lower() in ["true", "1", "si"]
+        final_recent = str(recent_changes).lower() in ["true", "1", "si"]
 
-        # Save to DB (Case, Image, InferenceResult)
-        try:
-            new_case = Case(
-                user_id=current_user.id,
-                status="DONE",
-                created_at=datetime.utcnow()
-            )
-            db.add(new_case)
-            db.flush() # Get ID
+        screening = clinical_engine.evaluate(base_probs, {"age": final_age, "history_melanoma": final_history, "recent_changes": final_recent}, image_tensor)
 
-            response = {
-                "case_id": new_case.id,
-                "prediction": screening_result["classification"],
-                "type": screening_result["type"],
-                "probabilities": base_probs,
-                "screening": {
-                    "score": screening_result["score"],
-                    "flags": screening_result["flags"],
-                    "action": screening_result["action"],
-                    "is_high_risk": screening_result["is_high_risk"]
-                }
-            }
+        new_case = Case(user_id=current_user.id, status="DONE", created_at=datetime.now(ZoneInfo("Europe/Madrid")))
+        db.add(new_case)
+        db.flush()
 
-            new_image = DbImage(
-                case_id=new_case.id,
-                url=f"/uploads/{image_filename}", # DB stores relative URL
-                provider="local"
-            )
-            db.add(new_image)
-            
-            new_inference = InferenceResult(
-                case_id=new_case.id,
-                model_version="resnet18_v1",
-                result_json=response
-            )
-            db.add(new_inference)
-            
-            db.commit()
-            print(f"Predicción guardada en BD para usuario {current_user.id}")
-        except Exception as db_error:
-            db.rollback()
-            print(f"Error al guardar en BD: {str(db_error)}")
-            # Even if DB fails, we could return the result, but let's see why it fails
-            raise db_error
+        response_data = {
+            "case_id": new_case.id,
+            "prediction": screening["classification"],
+            "type": screening["type"],
+            "probabilities": base_probs,
+            "screening": screening
+        }
 
-        return JSONResponse(content=response, status_code=200)
+        db.add(DbImage(case_id=new_case.id, url=f"/uploads/{image_filename}", provider="local"))
+        db.add(InferenceResult(case_id=new_case.id, model_version="resnet18_v1", result_json=response_data))
+        db.commit()
 
-    except Exception as e:
-        import traceback
-        error_trace = traceback.format_exc()
-        print(f"Error en /predict: {str(e)}\n{error_trace}")
-        raise HTTPException(status_code=500, detail=f"Error interno: {str(e)}")
-
+        return response_data
+    except HTTPException: raise
+    except Exception as e: raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/predictions")
-async def get_predictions(
-    query: Optional[str] = None,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    # Retrieve cases with their images and inference results
-    stmt = (
-        select(Case)
-        .where(Case.user_id == current_user.id)
-        .order_by(desc(Case.created_at))
-    )
-    result = db.execute(stmt)
-    cases = result.scalars().all()
-    
+async def get_predictions(db: Session = Depends(get_db), current_user: User = Depends(get_current_user_from_token)):
+    cases = db.query(Case).filter(Case.user_id == current_user.id).order_by(desc(Case.created_at)).all()
     output = []
     for case in cases:
-        # Assuming one image and one result per case for now
-        image = case.images[0] if case.images else None
+        img = case.images[0] if case.images else None
         inf = case.inference_results[0] if case.inference_results else None
-        
-        if image and inf:
-            res_json = inf.result_json
-            prediction_text = res_json.get("prediction", "Unknown")
-            
-            # Apply search filter if query is provided
-            if query:
-                q = query.lower()
-                # Search in prediction name or probabilities names
-                found = q in prediction_text.lower()
-                if not found:
-                    for prob_name in res_json.get("probabilities", {}).keys():
-                        if q in prob_name.lower():
-                            found = True
-                            break
-                if not found:
-                    continue
-
+        report = db.scalar(select(Report).where(Report.case_id == case.id))
+        if img and inf:
+            res = inf.result_json
             output.append({
                 "case_id": case.id,
-                "image_path": image.url,
-                "prediction": prediction_text,
-                "type": res_json.get("type", "Unknown"),
-                "probabilities": res_json.get("probabilities", {}),
-                "screening": res_json.get("screening", {}),
+                "image_path": img.url,
+                "prediction": res.get("prediction"),
+                "type": res.get("type"),
+                "probabilities": res.get("probabilities"),
+                "screening": res.get("screening"),
                 "created_at": case.created_at.isoformat(),
-                "user_name": str(current_user.email) # Or profile name if joined
+                "user_name": current_user.email,
+                "has_report": report is not None,
+                "report_created_at": report.created_at.isoformat() if report else None
             })
-            
     return output
 
-
-@app.get("/reporte/{case_id}/pdf")
-async def get_pdf_report(
-    case_id: int,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    # Fetch case data
-    case = db.get(Case, case_id)
-    if not case or case.user_id != current_user.id:
-        raise HTTPException(status_code=404, detail="Caso no encontrado")
+@app.get("/reports/{case_id}/pdf")
+async def download_report(case_id: int, regenerate: bool = False, db: Session = Depends(get_db), current_user: User = Depends(get_current_user_from_token)):
+    case = db.scalar(select(Case).where(Case.id == case_id, Case.user_id == current_user.id))
+    if not case: raise HTTPException(status_code=404, detail="Caso no encontrado")
     
+    existing = db.scalar(select(Report).where(Report.case_id == case_id))
+    if existing and os.path.exists(existing.url_pdf) and not regenerate:
+        return FileResponse(existing.url_pdf, media_type="application/pdf", filename=f"Informe_{case_id}.pdf")
+    
+    img = case.images[0] if case.images else None
     inf = case.inference_results[0] if case.inference_results else None
-    if not inf:
-        raise HTTPException(status_code=404, detail="Resultado de inferencia no encontrado")
+    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
     
-    res_json = inf.result_json
-    image = case.images[0] if case.images else None
+    report_data = {
+        "case_id": case.id,
+        "technician_email": current_user.email,
+        "edad": datos.edad if datos else None,
+        "profesion": datos.profesion if datos else None,
+        "codigo_postal": datos.codigo_postal if datos else None,
+        "analysis_date": case.created_at.strftime("%d/%m/%Y %H:%M"),
+        "prediction": inf.result_json.get("prediction"),
+        "lesion_type": inf.result_json.get("type"),
+        "risk_score": inf.result_json.get("screening", {}).get("score", 0),
+        "recommended_action": inf.result_json.get("screening", {}).get("action"),
+        "flags": inf.result_json.get("screening", {}).get("flags", []),
+        "probabilities": inf.result_json.get("probabilities"),
+        "image_path": img.url if img else None
+    }
     
-    # Create PDF with fpdf2 (supports UTF-8 by default with core fonts if using latin-1 chars, 
-    # but let's be safe and use standard fonts)
-    pdf = FPDF()
-    pdf.add_page()
+    pdf_bytes = generate_report(report_data)
+    pdf_path = f"reports/report_{case_id}.pdf"
+    os.makedirs("reports", exist_ok=True)
+    with open(pdf_path, "wb") as f: f.write(pdf_bytes)
     
-    # Title
-    pdf.set_font("helvetica", "B", 16)
-    pdf.cell(0, 10, "Informe de Diagnóstico - Melanoma IA", 0, 1, "C")
-    pdf.ln(10)
+    if not existing: db.add(Report(case_id=case_id, url_pdf=pdf_path))
+    else: existing.url_pdf = pdf_path
+    db.commit()
     
-    # Case Info
-    pdf.set_font("helvetica", "B", 12)
-    pdf.cell(0, 10, f"ID del Caso: {case.id}", 0, 1)
-    pdf.set_font("helvetica", "", 12)
-    pdf.cell(0, 10, f"Fecha: {case.created_at.strftime('%d/%m/%Y %H:%M:%S')}", 0, 1)
-    pdf.cell(0, 10, f"Usuario: {current_user.email}", 0, 1)
-    pdf.ln(5)
-    
-    # Prediction Results
-    pdf.set_font("helvetica", "B", 14)
-    pdf.cell(0, 10, "Resultados del Análisis", 0, 1)
-    pdf.set_font("helvetica", "", 12)
-    pdf.cell(0, 10, f"Predicción: {res_json.get('prediction', 'N/A')}", 0, 1)
-    pdf.cell(0, 10, f"Tipo: {res_json.get('type', 'N/A')}", 0, 1)
-    
-    screening = res_json.get("screening", {})
-    pdf.cell(0, 10, f"Nivel de Riesgo: {'Alto' if screening.get('is_high_risk') else 'Bajo'}", 0, 1)
-    pdf.multi_cell(0, 10, f"Acción Recomendada: {screening.get('action', 'N/A')}")
-    
-    # Flags
-    flags = screening.get("flags", [])
-    if flags:
-        pdf.ln(5)
-        pdf.set_font("helvetica", "B", 12)
-        pdf.cell(0, 10, "Factores Detectados:", 0, 1)
-        pdf.set_font("helvetica", "", 12)
-        for flag in flags:
-            pdf.cell(0, 10, f"- {flag}", 0, 1)
-            
-    # Probabilities
-    pdf.ln(5)
-    pdf.set_font("helvetica", "B", 12)
-    pdf.cell(0, 10, "Desglose de Probabilidades:", 0, 1)
-    pdf.set_font("helvetica", "", 10)
-    probs = res_json.get("probabilities", {})
-    for label, prob in sorted(probs.items(), key=lambda x: x[1], reverse=True):
-        pdf.cell(0, 8, f"{label}: {prob*100:.2f}%", 0, 1)
-    
-    # Add Image if exists
-    if image:
-        img_path = image.url.lstrip("/")
-        if os.path.exists(img_path):
-            pdf.ln(10)
-            pdf.set_font("helvetica", "B", 12)
-            pdf.cell(0, 10, "Imagen Analizada:", 0, 1)
-            try:
-                pdf.image(img_path, w=100)
-            except Exception as e:
-                pdf.set_font("helvetica", "I", 10)
-                pdf.cell(0, 10, f"(No se pudo cargar la imagen: {str(e)})", 0, 1)
-    
-    # Footer disclaimer
-    pdf.ln(20)
-    pdf.set_font("helvetica", "I", 8)
-    pdf.multi_cell(0, 5, "AVISO LEGAL: Este informe ha sido generado por una Inteligencia Artificial y tiene carácter meramente informativo. No sustituye la opinión de un médico especialista. Por favor, consulte con su dermatólogo.")
+    return Response(content=pdf_bytes, media_type="application/pdf")
 
-    # Return PDF as StreamingResponse
-    pdf_bytes = pdf.output() # returns bytes in fpdf2
-    
-    return StreamingResponse(
-        io.BytesIO(pdf_bytes),
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f"attachment; filename=Informe_Melanoma_{case_id}.pdf"
-        }
-    )
-
+@app.get("/reports/{case_id}/pdf/view")
+async def view_report(case_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user_from_token)):
+    report = db.scalar(select(Report).where(Report.case_id == case_id))
+    if not report or not os.path.exists(report.url_pdf): raise HTTPException(status_code=404)
+    return FileResponse(report.url_pdf, media_type="application/pdf")
 
 @app.get("/profile")
-async def get_profile(
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    # Check for existing profile (Datos)
-    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
-    
-    if not datos:
-        return {}
-    
-    return {
-        "edad": datos.edad,
-        "antecedentes": "si" if datos.antecedentes else "no",
-        "profesion": datos.profesion,
-        "cp": datos.codigo_postal,
-        "weight": datos.peso, # Added support
-        "name": "" # Not in Datos
-    }
+async def get_profile(db: Session = Depends(get_db), current_user: User = Depends(get_current_user_from_token)):
+    d = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
+    return {"edad": d.edad, "antecedentes": "si" if d.antecedentes else "no", "profesion": d.profesion, "cp": d.codigo_postal, "weight": d.peso} if d else {}
 
 @app.post("/profile")
-async def update_profile(
-    profile: UserProfileSchema,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
-    
-    is_antecedentes = True if profile.antecedentes and profile.antecedentes.lower() == "si" else False
-
-    if not datos:
-        datos = Datos(
-            user_id=current_user.id,
-            edad=profile.edad,
-            antecedentes=is_antecedentes,
-            profesion=profile.profesion,
-            codigo_postal=profile.cp
-        )
-        db.add(datos)
+async def update_profile(profile: UserProfileSchema, db: Session = Depends(get_db), current_user: User = Depends(get_current_user_from_token)):
+    d = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
+    if not d:
+        d = Datos(user_id=current_user.id, edad=profile.edad, antecedentes=profile.antecedentes=="si", profesion=profile.profesion, codigo_postal=profile.cp)
+        db.add(d)
     else:
-        datos.edad = profile.edad
-        datos.antecedentes = is_antecedentes
-        datos.profesion = profile.profesion
-        datos.codigo_postal = profile.cp
-    
+        d.edad, d.antecedentes, d.profesion, d.codigo_postal = profile.edad, profile.antecedentes=="si", profile.profesion, profile.cp
     db.commit()
-    return {"message": "Perfil actualizado con éxito"}
-
-@app.patch("/profile/weight")
-async def update_weight(
-    weight_data: UpdateWeightSchema,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    datos = db.scalar(select(Datos).where(Datos.user_id == current_user.id))
-    
-    if not datos:
-        # Create profile if not exists
-        datos = Datos(user_id=current_user.id, peso=weight_data.weight)
-        db.add(datos)
-    else:
-        datos.peso = weight_data.weight
-        
-    db.commit()
-    return {"message": "Peso actualizado con éxito"}
+    return {"message": "Perfil actualizado"}
 
 if __name__ == "__main__":
     import uvicorn

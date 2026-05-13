@@ -12,7 +12,8 @@ from sqlalchemy import (
     CheckConstraint
 )
 from sqlalchemy.orm import relationship, Mapped, mapped_column
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from database import Base
 
@@ -51,9 +52,11 @@ users_role_enum = Enum(
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     email: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+
+    username: Mapped[str | None] = mapped_column(String(50), unique=True, nullable=True)
 
     password_hash: Mapped[str] = mapped_column(String(100), nullable=False)
 
@@ -61,13 +64,19 @@ class User(Base):
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
+    consent_accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     last_login: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+
+    last_logout: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
 
@@ -82,10 +91,10 @@ class User(Base):
 class Case(Base):
     __tablename__ = "cases"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     user_id: Mapped[int] = mapped_column(
-        Integer,
+        BigInteger,
         ForeignKey("users.id"),
         nullable=False
     )
@@ -95,7 +104,7 @@ class Case(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     user = relationship("User", back_populates="cases")
@@ -111,10 +120,10 @@ class Case(Base):
 class Image(Base):
     __tablename__ = "images"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
-        Integer,
+        BigInteger,
         ForeignKey("cases.id"),
         nullable=False
     )
@@ -128,7 +137,7 @@ class Image(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     case = relationship("Case", back_populates="images")
@@ -141,10 +150,10 @@ class Image(Base):
 class Report(Base):
     __tablename__ = "reports"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
-        Integer,
+        BigInteger,
         ForeignKey("cases.id"),
         nullable=False
     )
@@ -154,7 +163,7 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     case = relationship("Case", back_populates="reports")
@@ -167,10 +176,10 @@ class Report(Base):
 class InferenceResult(Base):
     __tablename__ = "inference_results"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
-        Integer,
+        BigInteger,
         ForeignKey("cases.id"),
         nullable=False
     )
@@ -182,7 +191,7 @@ class InferenceResult(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow
+        default=lambda: datetime.now(ZoneInfo("Europe/Madrid"))
     )
 
     case = relationship("Case", back_populates="inference_results")
@@ -201,12 +210,18 @@ class Datos(Base):
     profesion: Mapped[str | None] = mapped_column(String(100), nullable=True)
     codigo_postal: Mapped[str | None] = mapped_column(String(10), nullable=True)
     
+    # Name fields from old database
+    name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    first_surname: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    second_surname: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    birth_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    
     # Added field for weight support
     peso: Mapped[float | None] = mapped_column(Float, nullable=True)
     altura: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, unique=True) # One profile per user mainly
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(ZoneInfo("Europe/Madrid")))
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False, unique=True) # One profile per user mainly
 
     __table_args__ = (
         CheckConstraint('edad >= 0 AND edad <= 120', name='edad_check'),

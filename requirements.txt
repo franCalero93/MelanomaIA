@@ -12,3 +12,6 @@ psycopg2-binary
 sqlalchemy
 alembic
 fpdf2
+pydantic
+fpdf
+python-dotenv

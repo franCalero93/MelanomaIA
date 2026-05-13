@@ -1,0 +1,68 @@
+# Environment variables (NUNCA SUBIR)
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+
+
+
+# Virtual environment
+venv/
+.venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+nul
+postgres
+
+# Base de datos (usar PostgreSQL, no SQLite local)
+*.db
+*.sqlite
+*.sqlite3
+
+# Archivos de prueba y testing
+test_db.py
+
+# Uploads (imágenes de usuarios)
+uploads/*
+!uploads/.gitkeep
+
+# Modelos ML grandes (si es necesario)
+*.pth
+!model/*.pth
+
+# Informes generados
+reports/
+*.pdf
+
+# Logs
+*.log
+
+# Archivos temporales
+*.tmp
+.cache/
+test_conexion.py
+
+# Scripts de setup (contienen credenciales)
+seed_admin.py
+run_migrations.py

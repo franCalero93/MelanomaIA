@@ -13,6 +13,8 @@
         <nav class="nav-menu">
             <a href="diagnostico.html">Diagnóstico del Lunar</a>
             <a href="historial.html">Historial de Diagnósticos</a>
+            <a href="cambio-contrasena.html">Cambio de Contraseña</a>
+            <a href="perfil-del-usuario.html">Datos Personales</a>
             <button id="logoutBtn" class="btn btn-danger">Cerrar Sesión</button>
         </nav>
 
@@ -65,6 +67,9 @@
     </footer>
 
     <script src="/static/script.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', requireAuth);
+    </script>
 </body>
 
 </html>

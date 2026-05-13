@@ -13,10 +13,17 @@
         <nav class="nav-menu">
             <a href="diagnostico.html">Diagnóstico del Lunar</a>
             <a href="historial.html">Historial de Diagnósticos</a>
+            <a href="cambio-contrasena.html">Cambio de Contraseña</a>
+            <a href="perfil-del-usuario.html">Datos Personales</a>
             <button id="logoutBtn" class="btn btn-danger">Cerrar Sesión</button>
         </nav>
 
         <h1>Historial de Diagnósticos</h1>
+        <div class="disclaimer-box">
+            <strong>Aviso importante:</strong> Los resultados mostrados en este historial son generados por inteligencia artificial 
+            y tienen carácter informativo. No sustituyen el diagnóstico de un profesional médico.
+        </div>
+        <p style="color: #666; margin-bottom: 20px;">Haga clic en "Descargar Informe PDF" para obtener un informe detallado de cada diagnóstico.</p>
         <div id="historyList"></div>
     </div>
     <footer class="footer">
@@ -27,7 +34,10 @@
         </div>
     </footer>
 
-    <script src="/static/script.js"></script>
+    <script src="/static/script.js?v=6"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', requireAuth);
+    </script>
 </body>
 
 </html>

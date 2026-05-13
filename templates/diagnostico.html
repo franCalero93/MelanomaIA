@@ -13,10 +13,17 @@
         <nav class="nav-menu">
             <a href="diagnostico.html">Diagnóstico del Lunar</a>
             <a href="historial.html">Historial de Diagnósticos</a>
+            <a href="cambio-contrasena.html">Cambio de Contraseña</a>
+            <a href="perfil-del-usuario.html">Datos Personales</a>
             <button id="logoutBtn" class="btn btn-danger">Cerrar Sesión</button>
         </nav>
 
         <h1>Diagnóstico del Lunar</h1>
+        <div class="disclaimer-box">
+            <strong>Aviso importante:</strong> Esta herramienta utiliza inteligencia artificial para analizar imágenes de lesiones cutáneas. 
+            Los resultados NO sustituyen el diagnóstico de un profesional médico. 
+            Ante cualquier duda, consulte con un dermatólogo.
+        </div>
         <div id="uploadArea">
             <p>Arrastra y suelta una imagen aquí o</p>
             <button type="button" class="btn btn-primary browse-btn">Buscar Imagen</button>
@@ -25,6 +32,7 @@
         <div id="preview"></div>
         <button id="predictBtn" class="btn btn-primary">Predecir</button>
         <div id="result"></div>
+        <div id="reportButton" style="display: none; margin-top: 20px;"></div>
     </div>
 
     <footer class="footer">
@@ -36,6 +44,9 @@
     </footer>
 
     <script src="/static/script.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', requireAuth);
+    </script>
 
 </body>
 
