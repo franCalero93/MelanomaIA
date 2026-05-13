@@ -153,17 +153,40 @@ def generate_report(report_data: dict) -> bytes:
 
     pdf.section_title('8. IMAGEN DE LA LESION')
     image_path = report_data.get('image_path', '')
+    processed_img_path = None
+    
     if image_path and os.path.exists(image_path.lstrip('/')):
-        img_path = image_path.lstrip('/')
-        img_width = 80
-        pdf.image(img_path, x=65, w=img_width)
-        pdf.ln(5)
-        pdf.set_font('Arial', 'I', 8)
-        pdf.cell(0, 5, f'Imagen: {os.path.basename(img_path)}', 0, 1, 'C')
+        try:
+            from PIL import Image
+            img_path = image_path.lstrip('/')
+            
+            # Convertimos a un formato estándar (JPEG) para asegurar compatibilidad total con PDF
+            with Image.open(img_path) as img:
+                if img.mode in ("RGBA", "P"):
+                    img = img.convert("RGB")
+                
+                with tempfile.NamedTemporaryFile(suffix='.jpg', delete=False) as tmp_img:
+                    processed_img_path = tmp_img.name
+                    img.save(processed_img_path, "JPEG", quality=85)
+            
+            img_width = 80
+            pdf.image(processed_img_path, x=65, w=img_width)
+            pdf.ln(5)
+            pdf.set_font('Arial', 'I', 8)
+            pdf.cell(0, 5, f'Imagen: {os.path.basename(img_path)}', 0, 1, 'C')
+        except Exception as e:
+            pdf.set_font('Arial', 'I', 10)
+            pdf.cell(0, 6, f'Error al procesar imagen: {str(e)}', 0, 1, 'C')
     else:
         pdf.set_font('Arial', 'I', 10)
         pdf.cell(0, 6, 'Imagen no disponible', 0, 1, 'C')
     pdf.ln(5)
+
+    if processed_img_path and os.path.exists(processed_img_path):
+        try:
+            os.unlink(processed_img_path)
+        except:
+            pass
 
     pdf.section_title('9. DISCLAIMER')
     pdf.set_font('Arial', 'I', 9)

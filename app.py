@@ -17,7 +17,7 @@ from typing import Optional, List
 from sqlalchemy.orm import Session
 from sqlalchemy import select, desc, func
 from jose import JWTError, jwt
-from passlib.context import CryptContext
+import bcrypt
 
 # Custom modules from Diego's branch
 from generate_report import generate_report
@@ -65,13 +65,14 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7 # 1 week
 REFRESH_TOKEN_EXPIRE_DAYS = 7
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 def get_password_hash(password: str) -> str:
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
+    except Exception:
+        return False
 
 def create_access_token(data: dict) -> str:
     to_encode = data.copy()
@@ -299,14 +300,24 @@ async def serve_html(request: Request, page: str):
 # =========================
 @app.post("/register")
 async def register(
-    email: str = Form(None),
-    username: str = Form(None),
-    password: str = Form(None),
-    data: Optional[RegisterRequest] = None, # Support both Form and JSON
+    request: Request,
+    email: Optional[str] = Form(None),
+    username: Optional[str] = Form(None),
+    password: Optional[str] = Form(None),
     db: Session = Depends(get_db)
 ):
-    if data:
-        email, username, password = data.email, data.username, data.password
+    # Try to get data from JSON if Form is empty
+    if email is None:
+        try:
+            data = await request.json()
+            email = data.get("email")
+            username = data.get("username") or email.split("@")[0]
+            password = data.get("password")
+        except:
+            raise HTTPException(status_code=400, detail="Datos de registro no encontrados")
+
+    if not email or not password:
+        raise HTTPException(status_code=400, detail="Email y contraseña son obligatorios")
         
     existing_user = db.query(User).filter((User.email == email) | (User.username == username)).first()
     if existing_user:
@@ -324,7 +335,19 @@ async def register(
     db.commit()
     db.refresh(new_user)
     
-    return {"message": "Usuario creado exitosamente", "user_id": new_user.id}
+    # Generate token for mobile app compatibility (it expects AuthResponse)
+    access_token = create_access_token(data={"sub": str(new_user.id), "email": new_user.email})
+    
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "user": {
+            "id": str(new_user.id),
+            "email": new_user.email,
+            "full_name": username
+        },
+        "message": "Usuario creado exitosamente"
+    }
 
 @app.post("/login")
 async def login(request: LoginRequest, response: Response, db: Session = Depends(get_db)):
@@ -344,12 +367,18 @@ async def login(request: LoginRequest, response: Response, db: Session = Depends
     response.set_cookie(key="refresh_token", value=refresh_token, httponly=True, max_age=60*60*24*7)
     response.set_cookie(key="access_token", value=access_token, httponly=True, max_age=60*60*24)
     
+    # Unified response for both Web and Mobile
     return {
         "access_token": access_token,
         "token_type": "bearer",
         "user_id": user.id,
         "email": user.email,
-        "consent_accepted": user.consent_accepted
+        "consent_accepted": user.consent_accepted,
+        "user": {
+            "id": str(user.id),
+            "email": user.email,
+            "full_name": user.username or user.email.split("@")[0]
+        }
     }
 
 @app.post("/logout")
@@ -459,6 +488,7 @@ async def get_predictions(db: Session = Depends(get_db), current_user: User = De
     return output
 
 @app.get("/reports/{case_id}/pdf")
+@app.get("/reporte/{case_id}/pdf") # Alias for mobile app compatibility
 async def download_report(case_id: int, regenerate: bool = False, db: Session = Depends(get_db), current_user: User = Depends(get_current_user_from_token)):
     case = db.scalar(select(Case).where(Case.id == case_id, Case.user_id == current_user.id))
     if not case: raise HTTPException(status_code=404, detail="Caso no encontrado")
