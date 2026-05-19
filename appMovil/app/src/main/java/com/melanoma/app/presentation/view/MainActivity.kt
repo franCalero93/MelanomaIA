@@ -216,10 +216,12 @@ fun LoginScreen(
                 modifier = Modifier.padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Logo en la parte superior
+                // Logo en la parte superior (Davante corporativo)
+                val isDark = isSystemInDarkTheme()
+                val logo = if (isDark) R.drawable.fondo_oscuro else R.drawable.fondo_claro
                 Image(
-                    painter = painterResource(id = R.drawable.logo_medac),
-                    contentDescription = "Logo MEDAC",
+                    painter = painterResource(id = logo),
+                    contentDescription = "Logo Davante",
                     modifier = Modifier.size(120.dp).padding(bottom = 16.dp)
                 )
 
