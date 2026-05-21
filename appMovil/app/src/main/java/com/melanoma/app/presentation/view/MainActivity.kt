@@ -223,14 +223,14 @@ fun LoginScreen(
                 Image(
                     painter = painterResource(id = logo),
                     contentDescription = "Logo Davante",
-                    modifier = Modifier.size(120.dp).padding(bottom = 16.dp)
+                    modifier = Modifier.size(190.dp).padding(bottom = 16.dp)
                 )
 
                 Text(
                     text = "Iniciar Sesión",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 24.dp)
+                    modifier = Modifier.padding(bottom = 20.dp)
                 )
 
                 OutlinedTextField(
@@ -308,7 +308,7 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Acceso de prueba: tecnico / melanoma2026",
+                    text = "Acceso de prueba: admin@melanoma.com / admin123",
                     fontSize = 12.sp,
                     color = Color.Gray,
                     textAlign = TextAlign.Center,
@@ -1420,4 +1420,4 @@ fun ResultScreen(
             Spacer(modifier = Modifier.height(48.dp))
         }
     }
-}
+}
