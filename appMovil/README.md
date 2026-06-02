@@ -37,10 +37,20 @@ La aplicación ha sido estructurada siguiendo los principios de **Clean Architec
 *   `app/src/main/java/com/melanoma/app/presentation`: Pantallas (Composables), ViewModels y Temas.
 *   `app/src/main/java/com/melanoma/app/di`: Módulos de Dagger Hilt para la inyección de dependencias.
 
+## 📖 Documentación Completa
+
+Para una descripción detallada de la arquitectura, componentes, flujos de pantalla e integraciones de la aplicación móvil, consulte la [Documentación Completa (DOCUMENTACION.md)](file:///c:/Users/fcr19/GitHub/GitHub/MelanomaIAMerged/appMovil/DOCUMENTACION.md).
+
 ## ⚙️ Configuración del Servidor
 
 La aplicación está configurada para conectarse a un backend local en la dirección:
 `http://10.0.2.2:8000/` (Dirección especial de Android para acceder al localhost del PC).
+
+## 👥 Equipo de Desarrollo (Mobile)
+
+*   **Francisco Calero**
+*   **Christian Flor**
+*   **Paula Navarro Núñez**
 
 ---
 *© 2026 Proyecto Melanoma | Desarrollado con ❤️ para la salud dermatológica.*
