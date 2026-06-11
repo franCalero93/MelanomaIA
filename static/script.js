@@ -107,7 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 localStorage.setItem("token", data.access_token);
                 localStorage.setItem("user_id", data.user_id);
                 
-                window.location.href = "Consentimiento.html";
+                window.location.href = "consentimiento.html";
             } else {
                 alert("Email o contraseña incorrectos");
             }
@@ -586,5 +586,3 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
-
-

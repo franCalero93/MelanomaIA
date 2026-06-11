@@ -153,13 +153,27 @@ def generate_report(report_data: dict) -> bytes:
 
     pdf.section_title('8. IMAGEN DE LA LESION')
     image_path = report_data.get('image_path', '')
+    
     if image_path and os.path.exists(image_path.lstrip('/')):
-        img_path = image_path.lstrip('/')
-        img_width = 80
-        pdf.image(img_path, x=65, w=img_width)
-        pdf.ln(5)
-        pdf.set_font('Arial', 'I', 8)
-        pdf.cell(0, 5, f'Imagen: {os.path.basename(img_path)}', 0, 1, 'C')
+        try:
+            from PIL import Image
+            img_path = image_path.lstrip('/')
+            
+            # Abrimos la imagen y la convertimos a RGB si es necesario
+            with Image.open(img_path) as img:
+                if img.mode in ("RGBA", "P"):
+                    img = img.convert("RGB")
+                
+                # fpdf2 admite pasar un objeto PIL.Image directamente sin necesidad de crear archivos temporales
+                img_width = 80
+                pdf.image(img, x=65, w=img_width)
+            
+            pdf.ln(5)
+            pdf.set_font('Arial', 'I', 8)
+            pdf.cell(0, 5, f'Imagen: {os.path.basename(img_path)}', 0, 1, 'C')
+        except Exception as e:
+            pdf.set_font('Arial', 'I', 10)
+            pdf.cell(0, 6, f'Error al procesar imagen: {str(e)}', 0, 1, 'C')
     else:
         pdf.set_font('Arial', 'I', 10)
         pdf.cell(0, 6, 'Imagen no disponible', 0, 1, 'C')
@@ -175,12 +189,7 @@ def generate_report(report_data: dict) -> bytes:
     )
     pdf.multi_cell(0, 5, disclaimer)
 
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.pdf', delete=False, encoding='utf-8') as f:
-        temp_path = f.name
-        pdf.output(temp_path)
-
-    with open(temp_path, 'rb') as f:
-        pdf_bytes = f.read()
-
-    os.unlink(temp_path)
-    return pdf_bytes
+    # fpdf2.output() sin nombre de archivo devuelve un bytearray con el contenido del PDF.
+    # Esto evita crear archivos temporales en el disco, solucionando errores de permisos en Windows.
+    pdf_bytes = pdf.output()
+    return bytes(pdf_bytes)

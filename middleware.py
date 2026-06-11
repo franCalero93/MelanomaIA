@@ -7,7 +7,7 @@ import os
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = os.getenv("SECRET_KEY", "SUPER_SECRET_KEY_FOR_MELANOMA_IA")
 ALGORITHM = "HS256"
 
 PUBLIC_PATHS = [

@@ -7,12 +7,11 @@ from sqlalchemy import text
 from database import engine, SessionLocal
 from models import Base, User, Case, Datos, InferenceResult
 from datetime import datetime, timezone
-import hashlib
-
+import bcrypt
 
 def hash_password(password: str) -> str:
-    """Hash simple para contraseñas de prueba."""
-    return hashlib.sha256(password.encode()).hexdigest()
+    """Hash usando bcrypt directamente para evitar problemas de compatibilidad de passlib."""
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
 def run_seeds():
@@ -46,9 +45,17 @@ def run_seeds():
                 is_active=True,
                 created_at=datetime.now(timezone.utc)
             ),
+            User(
+                id=2,
+                email="user@melanoma.com",
+                password_hash=hash_password("1234"),
+                role="user",
+                is_active=True,
+                created_at=datetime.now(timezone.utc)
+            ),
         ]
 
-        for i, email in enumerate(miembros, start=2):
+        for i, email in enumerate(miembros, start=3):
             usuarios.append(User(
                 id=i,
                 email=email,
@@ -151,17 +158,7 @@ def run_seeds():
 
         db.commit()
 
-        # -------------------------
-        # RESETEAR CONTADORES DE IDs
-        # -------------------------
-        # Necesario para que la app pueda crear nuevos registros sin conflictos
-        with engine.connect() as conn:
-            conn.execute(text("SELECT setval('users_id_seq', (SELECT MAX(id) FROM users))"))
-            conn.execute(text("SELECT setval('cases_id_seq', (SELECT MAX(id) FROM cases))"))
-            conn.execute(text("SELECT setval('inference_results_id_seq', (SELECT MAX(id) FROM inference_results))"))
-            conn.commit()
-        print("  Contadores de IDs actualizados.")
-
+        # Reset de contadores no necesario en SQLite (se gestiona auto)
         print("\nSeeds completados con exito.")
         print("\nUsuarios disponibles:")
         print("  admin@melanoma.com  / admin123  (rol: admin)")

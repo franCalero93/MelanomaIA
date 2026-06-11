@@ -1,1 +1,97 @@
 Generic single-database configuration.
+He establecido las bases de tu proyecto en Android usando las mejores prácticas de Clean Architecture (Arquitectura Limpia) y el patrón MVVM (Model-View-ViewModel) con Jetpack Compose y Dependency Injection.
+
+1. Configuración de Dependencias (Gradle)
+He actualizado tus archivos de configuración (
+
+libs.versions.toml
+ y los 
+
+build.gradle.kts
+ de la app y el proyecto) para incluir las siguientes librerías core:
+
+Dagger Hilt: Para Inyección de Dependencias.
+KSP: Como procesador de símbolos de Kotlin (mejor y más moderno que el antiguo kapt).
+Retrofit & OkHttp: Para la capa de red y consumo de APIs de Machine Learning.
+ViewModel Compose & Navigation Compose: Manejo de estados de la UI y navegación orientada a Compose.
+2. Archivo Base Application y Manifest
+He creado la clase 
+
+MelanomaApplication
+ etiquetada con @HiltAndroidApp e inyectada en el 
+
+AndroidManifest.xml
+. Además, he agregado @AndroidEntryPoint en el 
+
+MainActivity.kt
+ para posibilitar el uso de dependencias inyectadas en los Composable de la app.
+
+3. Estructura de Clean Architecture
+Creé los paquetes y clases necesarias para separar tu aplicación en diferentes "capas", lo cual facilita el testing, la legibilidad y escalabilidad del código. La estructura creada es la siguiente:
+
+1. Capa core: Transversales de la app
+
+Creado 
+
+core/utils/Constants.kt
+ que contendrá tus parámetros globales, como la URL base de la API y tiempos de espera.
+
+2. Capa 
+
+di
+: Dependency Injection
+
+Creado 
+
+NetworkModule.kt
+ con las instrucciones para que Hilt sepa cómo crear instancias de 
+
+Retrofit
+ de forma global.
+Creado 
+
+RepositoryModule.kt
+ para proveer tus implementaciones y la API, uniéndolas con los repositorios.
+
+3. Capa data: Acceso a Datos (Network/Base de Datos local)
+
+
+remote/ApiService.kt
+: Una interfaz de Retrofit con una petición @Multipart de ejemplo pensada en subir tu imagen para predecirla.
+
+repository/MelanomaRepositoryImpl.kt
+: La clase en cargada de recibir la imagen, generar el Request correcto usando OkHttp y retornar el resultado, envolviéndolo en un Result de Kotlin.
+
+4. Capa domain: Reglas del Negocio
+
+
+repository/MelanomaRepository.kt
+: La interfaz del repositorio para invertir dependencias (los Data sources de data dependerán de esta interfaz, pero el dominio ignora a data).
+
+usecase/PredictMelanomaUseCase.kt
+: Casos de uso específicos; aquí se orquestaría la petición hacia el repositorio o combinaciones con varios repositorios.
+
+5. Capa presentation: Interfaz de usuario (UI y MVVM)
+
+
+viewmodel/DiagnosticViewModel.kt
+: Tu nuevo ViewModel que inyecta a través de Hilt el caso de uso. Conecta los datos con la interfaz utilizando Corrutinas y StateFlow manejando estados (Idle, Loading, 
+
+Success
+, 
+
+Error
+).
+Tienes tus interfaces actuales dentro de 
+
+MainActivity.kt
+. Te recomendaría con el tiempo mover esos fragmentos visuales (
+
+LoginScreen
+, 
+
+DashboardScreen
+, 
+
+DiagnosticScreen
+) dentro de una nueva carpeta llamada presentation/screens para mantener todo ordenado en archivos separados.

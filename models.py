@@ -1,5 +1,4 @@
 from sqlalchemy import (
-    BigInteger,
     Integer,
     Boolean,
     DateTime,
@@ -52,7 +51,7 @@ users_role_enum = Enum(
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
     email: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
 
@@ -91,10 +90,10 @@ class User(Base):
 class Case(Base):
     __tablename__ = "cases"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
     user_id: Mapped[int] = mapped_column(
-        BigInteger,
+        Integer,
         ForeignKey("users.id"),
         nullable=False
     )
@@ -120,10 +119,10 @@ class Case(Base):
 class Image(Base):
     __tablename__ = "images"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
-        BigInteger,
+        Integer,
         ForeignKey("cases.id"),
         nullable=False
     )
@@ -150,10 +149,10 @@ class Image(Base):
 class Report(Base):
     __tablename__ = "reports"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
-        BigInteger,
+        Integer,
         ForeignKey("cases.id"),
         nullable=False
     )
@@ -176,10 +175,10 @@ class Report(Base):
 class InferenceResult(Base):
     __tablename__ = "inference_results"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 
     case_id: Mapped[int] = mapped_column(
-        BigInteger,
+        Integer,
         ForeignKey("cases.id"),
         nullable=False
     )
@@ -204,7 +203,7 @@ class InferenceResult(Base):
 class Datos(Base):
     __tablename__ = "datos"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     edad: Mapped[int] = mapped_column(Integer, nullable=True)
     antecedentes: Mapped[bool] = mapped_column(Boolean, nullable=True)
     profesion: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -221,7 +220,7 @@ class Datos(Base):
     altura: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(ZoneInfo("Europe/Madrid")))
-    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False, unique=True) # One profile per user mainly
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, unique=True) # One profile per user mainly
 
     __table_args__ = (
         CheckConstraint('edad >= 0 AND edad <= 120', name='edad_check'),
